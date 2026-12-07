@@ -115,18 +115,17 @@ const UMA_SHARED_DEFAULT: u64 = 1536 << 20;
 /// discrete adapter or an explicitly disabled profile. The profile is
 /// deliberately opt-out: `LARP_UMA_PROFILE=0` disables it and
 /// `LARP_UMA_SHARED_BUDGET_MB` adjusts its shared allowance.
-fn uma_shared_cap(groups: [[u64; 4]; 2]) -> Option<u64> {
+fn uma_shared_cap(groups: [[u64; 4]; 2], radeon_680m: bool) -> Option<u64> {
     let disabled = std::env::var("LARP_UMA_PROFILE").is_ok_and(|v| {
         matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no")
     });
     if disabled {
         return None;
     }
-    let [local, shared] = groups;
     // On a discrete adapter the non-local budget can still be large, but it
     // must not be folded into the card budget. UMA is identified by its
     // shared budget being substantially larger than the local segment.
-    if shared[0] <= local[0].saturating_mul(2) {
+    if !is_uma_adapter(groups, radeon_680m) {
         return None;
     }
     let cap = std::env::var("LARP_UMA_SHARED_BUDGET_MB")
@@ -136,11 +135,18 @@ fn uma_shared_cap(groups: [[u64; 4]; 2]) -> Option<u64> {
     Some(cap)
 }
 
+fn is_uma_adapter(groups: [[u64; 4]; 2], radeon_680m: bool) -> bool {
+    let [local, shared] = groups;
+    radeon_680m || shared[0] > local[0].saturating_mul(2)
+}
+
 /// Whether the host is currently using the conservative UMA profile.
 pub(crate) fn low_memory_uma() -> bool {
     crate::host::host()
-        .and_then(|h| h.video_memory_groups())
-        .and_then(uma_shared_cap)
+        .and_then(|h| {
+            let radeon_680m = h.is_radeon_680m();
+            h.video_memory_groups().and_then(|groups| uma_shared_cap(groups, radeon_680m))
+        })
         .is_some()
 }
 
@@ -201,9 +207,15 @@ fn look() -> (Option<Figures>, u64) {
         return (l.figures, l.heaps);
     }
     let asked = ASKED.load(Relaxed);
+    let mut uma = false;
     l.figures = crate::host::host().and_then(|h| {
+        let radeon_680m = h.is_radeon_680m();
         let [[local_budget, local_used, ..], [shared_budget, shared_used, ..]] = h.video_memory_groups()?;
-        let shared_cap = uma_shared_cap([[local_budget, 0, 0, 0], [shared_budget, 0, 0, 0]]);
+        let shared_cap = uma_shared_cap(
+            [[local_budget, local_used, 0, 0], [shared_budget, shared_used, 0, 0]],
+            radeon_680m,
+        );
+        uma = shared_cap.is_some();
         let system = shared_cap.map_or(local_budget, |cap| local_budget.saturating_add(shared_budget.min(cap)));
         let used = local_used.saturating_add(shared_cap.map_or(0, |_| shared_used));
         Some(Figures {
@@ -213,6 +225,7 @@ fn look() -> (Option<Figures>, u64) {
         })
     });
     l.heaps = crate::texheap::bytes().map_or(0, |[heaps, _]| heaps);
+    adapt_texture_detail(l.figures, uma);
     PLACED_SINCE.store(0, Relaxed);
     (l.frame, l.at) = (frame, Some(Instant::now()));
     add(LOOKS, 1);
@@ -236,6 +249,8 @@ pub(crate) fn figures() -> Option<Figures> {
 /// levels through its own jobs and sets its own views. Textures loaded
 /// whole with their resource have no bands and keep every level.
 static TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
+/// Additional detail levels dropped automatically while UMA memory stays over budget.
+static ADAPTIVE_TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
 
 /// Whether the title's band choice is the layer's (`stream_band` placed).
 static TEXTURE_DROP_PLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -252,10 +267,116 @@ pub fn ask_texture_drop(levels: u32) {
 /// coarsest stays.
 const MOST_TEXTURE_DROP: u32 = 2;
 
+const TEXTURE_PRESSURE_RECOVERY_MARGIN: u64 = 512 << 20;
+const TEXTURE_PRESSURE_FIRST_DELAY: Duration = Duration::from_secs(2);
+const TEXTURE_PRESSURE_NEXT_DELAY: Duration = Duration::from_secs(4);
+const TEXTURE_PRESSURE_RECOVERY_DELAY: Duration = Duration::from_secs(12);
+
+#[derive(Default)]
+struct TexturePressure {
+    adaptive_levels: u32,
+    over_since: Option<Instant>,
+    cool_since: Option<Instant>,
+}
+
+impl TexturePressure {
+    fn clear_intervals(&mut self) {
+        self.over_since = None;
+        self.cool_since = None;
+    }
+
+    fn update(&mut self, figures: Figures, manual_levels: u32, now: Instant) -> Option<u32> {
+        let available = MOST_TEXTURE_DROP.saturating_sub(manual_levels.min(MOST_TEXTURE_DROP));
+        if self.adaptive_levels > available {
+            self.adaptive_levels = available;
+            self.over_since = None;
+            self.cool_since = None;
+            return Some(self.adaptive_levels);
+        }
+
+        if figures.used > figures.target() {
+            self.cool_since = None;
+            let since = *self.over_since.get_or_insert(now);
+            let delay = if self.adaptive_levels == 0 {
+                TEXTURE_PRESSURE_FIRST_DELAY
+            } else {
+                TEXTURE_PRESSURE_NEXT_DELAY
+            };
+            if self.adaptive_levels < available && now.duration_since(since) >= delay {
+                self.adaptive_levels += 1;
+                self.over_since = Some(now);
+                return Some(self.adaptive_levels);
+            }
+        } else if figures.used.saturating_add(TEXTURE_PRESSURE_RECOVERY_MARGIN) < figures.target() {
+            self.over_since = None;
+            let since = *self.cool_since.get_or_insert(now);
+            if self.adaptive_levels > 0 && now.duration_since(since) >= TEXTURE_PRESSURE_RECOVERY_DELAY {
+                self.adaptive_levels -= 1;
+                self.cool_since = Some(now);
+                return Some(self.adaptive_levels);
+            }
+        } else {
+            // The space between thresholds is a hysteresis band.
+            self.over_since = None;
+            self.cool_since = None;
+        }
+        None
+    }
+}
+
+static TEXTURE_PRESSURE: Mutex<TexturePressure> = Mutex::new(TexturePressure {
+    adaptive_levels: 0,
+    over_since: None,
+    cool_since: None,
+});
+
+fn adapt_texture_detail(figures: Option<Figures>, uma: bool) {
+    if !uma {
+        TEXTURE_PRESSURE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear_intervals();
+        return;
+    }
+    let Some(figures) = figures else {
+        TEXTURE_PRESSURE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear_intervals();
+        return;
+    };
+    let manual_levels = TEXTURE_DROP.load(Relaxed) as u32;
+    let mut pressure = TEXTURE_PRESSURE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let old_levels = pressure.adaptive_levels;
+    if let Some(levels) = pressure.update(figures, manual_levels, Instant::now()) {
+        let old_total = total_texture_drop(manual_levels, old_levels);
+        ADAPTIVE_TEXTURE_DROP.store(u64::from(levels), Relaxed);
+        let new_total = total_texture_drop(manual_levels, levels);
+        if new_total > old_total {
+            tracing::warn!(
+                manual_levels,
+                adaptive_levels = levels,
+                used_mb = figures.used >> 20,
+                target_mb = figures.target() >> 20,
+                "card memory: reduced streamed-texture detail after sustained UMA pressure"
+            );
+        } else if new_total < old_total {
+            tracing::info!(
+                manual_levels,
+                adaptive_levels = levels,
+                used_mb = figures.used >> 20,
+                target_mb = figures.target() >> 20,
+                "card memory: restored streamed-texture detail after UMA memory recovered"
+            );
+        }
+    }
+}
+
+fn total_texture_drop(manual_levels: u32, adaptive_levels: u32) -> u32 {
+    manual_levels
+        .min(MOST_TEXTURE_DROP)
+        .saturating_add(adaptive_levels.min(MOST_TEXTURE_DROP))
+        .min(MOST_TEXTURE_DROP)
+}
+
 /// The levels below the title's choice; read at every band the title
 /// chooses.
 pub fn texture_drop() -> u32 {
-    TEXTURE_DROP.load(Relaxed) as u32
+    total_texture_drop(TEXTURE_DROP.load(Relaxed) as u32, ADAPTIVE_TEXTURE_DROP.load(Relaxed) as u32)
 }
 
 /// The title's band choice is the layer's: [`ask_texture_drop`] reaches it.
@@ -399,4 +520,83 @@ pub(crate) fn line(a: &crate::hostmem::Account, kept: u64) -> String {
         c[PLACED_SMALL],
         mb(c[PLACED_SMALL_SAVED]),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_figures(used: u64) -> Figures {
+        let budget = 2 << 30;
+        Figures { budget, system: budget, used }
+    }
+
+    #[test]
+    fn radeon_680m_uses_uma_profile_even_with_unusual_segment_ratio() {
+        let groups = [[2 << 30, 0, 0, 0], [3 << 30, 0, 0, 0]];
+        assert!(!is_uma_adapter(groups, false));
+        assert!(is_uma_adapter(groups, true));
+    }
+
+    #[test]
+    fn discrete_adapter_is_not_misclassified_as_uma() {
+        let groups = [[8 << 30, 0, 0, 0], [8 << 30, 0, 0, 0]];
+        assert!(!is_uma_adapter(groups, false));
+    }
+
+    #[test]
+    fn texture_pressure_requires_sustained_over_budget_use() {
+        let mut pressure = TexturePressure::default();
+        let start = Instant::now();
+        let over = make_figures(make_figures(0).target() + 1);
+
+        assert_eq!(pressure.update(over, 0, start), None);
+        assert_eq!(pressure.update(over, 0, start + Duration::from_millis(1999)), None);
+        assert_eq!(pressure.update(over, 0, start + Duration::from_secs(2)), Some(1));
+        assert_eq!(pressure.update(over, 0, start + Duration::from_millis(5999)), None);
+        assert_eq!(pressure.update(over, 0, start + Duration::from_secs(6)), Some(2));
+    }
+
+    #[test]
+    fn texture_detail_recovers_one_level_at_a_time_after_cooldown() {
+        let mut pressure = TexturePressure { adaptive_levels: 2, ..TexturePressure::default() };
+        let start = Instant::now();
+        let cool = make_figures(make_figures(0).target() - TEXTURE_PRESSURE_RECOVERY_MARGIN - 1);
+
+        assert_eq!(pressure.update(cool, 0, start), None);
+        assert_eq!(pressure.update(cool, 0, start + Duration::from_millis(11_999)), None);
+        assert_eq!(pressure.update(cool, 0, start + Duration::from_secs(12)), Some(1));
+        assert_eq!(pressure.update(cool, 0, start + Duration::from_secs(24)), Some(0));
+    }
+
+    #[test]
+    fn manual_and_adaptive_texture_levels_share_the_two_level_limit() {
+        assert_eq!(total_texture_drop(0, 2), 2);
+        assert_eq!(total_texture_drop(1, 1), 2);
+        assert_eq!(total_texture_drop(2, 2), 2);
+        assert_eq!(total_texture_drop(u32::MAX, u32::MAX), 2);
+    }
+
+    #[test]
+    fn manual_texture_setting_caps_adaptive_pressure_response() {
+        let mut pressure = TexturePressure { adaptive_levels: 2, ..TexturePressure::default() };
+        let now = Instant::now();
+        let over = make_figures(make_figures(0).target() + 1);
+
+        assert_eq!(pressure.update(over, 1, now), Some(1));
+        assert_eq!(pressure.update(over, 2, now), Some(0));
+        assert_eq!(total_texture_drop(2, pressure.adaptive_levels), 2);
+    }
+
+    #[test]
+    fn missing_memory_samples_do_not_count_toward_pressure_duration() {
+        let mut pressure = TexturePressure::default();
+        let start = Instant::now();
+        let over = make_figures(make_figures(0).target() + 1);
+
+        assert_eq!(pressure.update(over, 0, start), None);
+        pressure.clear_intervals();
+        assert_eq!(pressure.update(over, 0, start + Duration::from_secs(5)), None);
+        assert_eq!(pressure.update(over, 0, start + Duration::from_secs(7)), Some(1));
+    }
 }

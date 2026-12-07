@@ -13841,6 +13841,11 @@ impl Host {
             .map(|d| (d.VendorId, d.DeviceId))
     }
 
+    /// Whether this is the Rembrandt Radeon 680M used by Ryzen 7 7735HS.
+    pub(crate) fn is_radeon_680m(&self) -> bool {
+        self.adapter_ids() == Some((0x1002, 0x1681))
+    }
+
     /// The host adapter's name as the driver gives it (for the performance
     /// panel); empty if the adapter cannot say.
     pub(crate) fn adapter_name(&self) -> String {

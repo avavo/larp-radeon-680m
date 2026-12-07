@@ -8,6 +8,8 @@
 //! set LARP_CHECK_CORPUS=<a cache folder>\pipelines\created-shaders.bin   (the first run only)
 //! cargo test -p larp-gpu --release --lib shader_manifest::translation_manifest -- --ignored --nocapture
 //! ```
+//! Translation workers default to two; set `LARP_CHECK_THREADS` to a value
+//! from 1 to 8 to choose a different count without occupying every core.
 //!
 //! The first run copies the corpus (every shader the title created, its
 //! containers) into the tool's folder ([`check_dir`], not the tree: they are
@@ -102,7 +104,8 @@ fn corpus_id(corpus: &BTreeMap<String, Vec<u8>>) -> String {
 fn translate_all(corpus: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, (String, String)> {
     let work: Vec<(&String, &Vec<u8>)> = corpus.iter().collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let available = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let threads = check_threads(available, std::env::var("LARP_CHECK_THREADS").ok().as_deref());
     let made = std::sync::Mutex::new(BTreeMap::new());
     std::thread::scope(|scope| {
         for _ in 0..threads {
@@ -128,6 +131,13 @@ fn translate_all(corpus: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, (String
         }
     });
     made.into_inner().unwrap()
+}
+
+fn check_threads(available: usize, requested: Option<&str>) -> usize {
+    let requested = requested
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .filter(|&threads| threads > 0);
+    requested.map_or(available.min(2), |threads| threads.min(available).min(8))
 }
 
 /// One profile's run: its settings' digest, its epoch and revisions, the
@@ -366,4 +376,14 @@ fn a_profile_passes_only_where_the_key_changes_with_what_it_makes() {
     // The last results of another verification or corpus tell nothing.
     assert!(verdict(Some(&profile("s", "r", "o1")), Some(&last), "other", "c", &rules).is_err());
     assert!(verdict(Some(&profile("s", "r", "o1")), Some(&last), "stamp", "other", &rules).is_err());
+}
+
+#[test]
+fn shader_manifest_worker_count_is_bounded_by_default_and_on_override() {
+    assert_eq!(check_threads(16, None), 2);
+    assert_eq!(check_threads(16, Some("max")), 2);
+    assert_eq!(check_threads(16, Some("0")), 2);
+    assert_eq!(check_threads(16, Some("8")), 8);
+    assert_eq!(check_threads(4, Some("8")), 4);
+    assert_eq!(check_threads(16, Some("1")), 1);
 }
