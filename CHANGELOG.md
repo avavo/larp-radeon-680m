@@ -3,6 +3,20 @@
 Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] – 2026-12-07
+
+### Fixed
+- UMA detection now uses `D3D12_FEATURE_DATA_ARCHITECTURE.UMA`, with Radeon 680M PCI ID `1002:1681` as fallback. Large non-local memory budgets no longer misclassify discrete GPUs.
+- The UMA shared-budget environment settings are parsed once instead of on every memory-budget refresh.
+- Texture detail recovery uses the active memory reserve (minimum 256 MiB), avoiding a fixed 512 MiB recovery threshold on smaller budgets.
+- Discrete-GPU pipeline worker caps now scale with installed RAM (4 through 8 GB, 8 through 16 GB, 12 through 24 GB, 16 through 32 GB and 24 above); UMA remains capped at four.
+
+### Added
+- Optional `LARP_BENCH` CSV/JSON benchmark, sampled on presented frames and written on a bounded background queue. Includes average FPS, 1%/0.1% lows, frame-time percentiles, stutters and memory measurements.
+- `LARP_BENCH_WARMUP`, `LARP_BENCH_DIR` and `LARP_BENCH_TAG` settings.
+- Radeon 680M profile retains its 1536 MiB shared-memory ceiling, 128 MiB streamed-mip cache cap and smaller orphan-view cap; experimental orphan-buffer eviction remains disabled.
+- Package defaults remain 720p, 1300 MiB streaming budget, 30 FPS and four pipeline compile workers; existing shader and pipeline caches are kept.
+
 ## [2026.12.06-amd-4.3-test1] – 2026-12-06 (pre-release)
 
 Test build for AMD Radeon RX 6000 (RDNA 2), on top of 2026.12.05-amd-4.2. Shader recompile: yes.
@@ -125,10 +139,3 @@ Based on gamingwithhomie/larp `1c2a608` with its changes up to `d5656ef3`.
 ### Notes
 - The first start translates every shader once.
 - Tested on an AMD Radeon RX 7800 XT (RDNA 3) with ray tracing on.
-## Radeon 680M UMA memory profile
-
-- Lowered the automatic UMA shared-memory ceiling to 1536 MiB.
-- Reduced retained streamed mip cache to 128 MiB on UMA adapters.
-- The packaged launcher sets a 1300 MB stream budget, 720p output, four shader-build threads and four DirectStorage workers for the 680M; the 40 FPS target and 8 ms pipeline wait favor responsive frame pacing.
-- Automatic release of experimental orphan buffers is not enabled because shaders can still observe an empty page after eviction.
-- Automatic shader compiler fanout now respects installed RAM and caps at four workers on UMA; stale ownerless views also have a smaller UMA cap to contain long-session RAM growth and frame-time degradation.

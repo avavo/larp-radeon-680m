@@ -1636,20 +1636,22 @@ fn next(index: usize, workers: usize) -> Option<(Arc<Pending>, bool)> {
 /// translation on the same threads, 2.06 times): 8 / 1.24 = 6.5 and
 /// 24 / 2.06 = 11.7 compiles' worth at once. Offline, 32 threads made the
 /// 83,579 listed pipelines anew in 253 s.
-fn automatic_worker_cap() -> usize {
+fn worker_cap_for_memory(installed: Option<u64>, uma: bool) -> usize {
     const GIB: u64 = 1 << 30;
-    let installed = crate::host::installed_physical_ram();
     let cap = match installed {
-        Some(bytes) if bytes <= 16 * GIB => 4,
-        Some(bytes) if bytes <= 24 * GIB => 6,
-        Some(bytes) if bytes <= 32 * GIB => 12,
-        Some(bytes) if bytes <= 64 * GIB => 16,
+        Some(bytes) if bytes <= 8 * GIB => 4,
+        Some(bytes) if bytes <= 16 * GIB => 8,
+        Some(bytes) if bytes <= 24 * GIB => 12,
+        Some(bytes) if bytes <= 32 * GIB => 16,
+        Some(bytes) if bytes <= 64 * GIB => 24,
         Some(_) => 24,
         None => 24,
     };
-    // Shared UMA RAM is also the GPU's memory. Leave more of it for the game
-    // and Windows while shader compilers are active.
-    if crate::cardmem::low_memory_uma() { cap.min(4) } else { cap }
+    if uma { cap.min(4) } else { cap }
+}
+
+fn automatic_worker_cap(uma: bool) -> usize {
+    worker_cap_for_memory(crate::host::installed_physical_ram(), uma)
 }
 
 fn worker_count() -> usize {
@@ -1672,8 +1674,9 @@ fn worker_count() -> usize {
     // game and integrated GPU all allocate from the same physical memory.
     // Keep explicit control on discrete-GPU systems, where that memory is
     // not shared with the host.
-    let memory_cap = if !explicit || crate::cardmem::low_memory_uma() {
-        Some(automatic_worker_cap())
+    let uma = crate::cardmem::low_memory_uma();
+    let memory_cap = if !explicit || uma {
+        Some(automatic_worker_cap(uma))
     } else {
         None
     };
@@ -2038,6 +2041,18 @@ mod tests {
         assert_eq!(parse_background_workers(Some(" 4 ")), 4);
         assert_eq!(parse_background_workers(Some("0")), 1);
         assert_eq!(parse_background_workers(Some("99")), 32);
+    }
+
+    #[test]
+    fn discrete_worker_caps_scale_with_installed_ram_while_uma_stays_bounded() {
+        const GIB: u64 = 1 << 30;
+        assert_eq!(worker_cap_for_memory(Some(8 * GIB), false), 4);
+        assert_eq!(worker_cap_for_memory(Some(16 * GIB), false), 8);
+        assert_eq!(worker_cap_for_memory(Some(24 * GIB), false), 12);
+        assert_eq!(worker_cap_for_memory(Some(32 * GIB), false), 16);
+        assert_eq!(worker_cap_for_memory(Some(64 * GIB), false), 24);
+        assert_eq!(worker_cap_for_memory(Some(64 * GIB), true), 4);
+        assert_eq!(worker_cap_for_memory(None, true), 4);
     }
 
     #[test]

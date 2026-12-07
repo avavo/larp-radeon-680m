@@ -41,6 +41,7 @@
 //! line ([`line`]).
 
 use std::sync::Mutex;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
@@ -111,42 +112,49 @@ pub fn ask(budget: Option<u64>) {
 // memory. Users with more headroom can raise it with LARP_UMA_SHARED_BUDGET_MB.
 const UMA_SHARED_DEFAULT: u64 = 1536 << 20;
 
+#[derive(Clone, Copy)]
+struct UmaConfig {
+    enabled: bool,
+    shared_cap: u64,
+}
+
+fn uma_config() -> UmaConfig {
+    static CONFIG: OnceLock<UmaConfig> = OnceLock::new();
+    *CONFIG.get_or_init(|| {
+        let enabled = !std::env::var("LARP_UMA_PROFILE").is_ok_and(|v| {
+            matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no")
+        });
+        let shared_cap = std::env::var("LARP_UMA_SHARED_BUDGET_MB")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map_or(UMA_SHARED_DEFAULT, |mb| (mb << 20).clamp(512 << 20, 8 << 30));
+        UmaConfig { enabled, shared_cap }
+    })
+}
+
 /// The effective shared-memory cap for a UMA adapter, or `None` for a
 /// discrete adapter or an explicitly disabled profile. The profile is
 /// deliberately opt-out: `LARP_UMA_PROFILE=0` disables it and
 /// `LARP_UMA_SHARED_BUDGET_MB` adjusts its shared allowance.
-fn uma_shared_cap(groups: [[u64; 4]; 2], radeon_680m: bool) -> Option<u64> {
-    let disabled = std::env::var("LARP_UMA_PROFILE").is_ok_and(|v| {
-        matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no")
-    });
-    if disabled {
+fn uma_shared_cap(uma: bool, radeon_680m: bool) -> Option<u64> {
+    let config = uma_config();
+    if !config.enabled {
         return None;
     }
-    // On a discrete adapter the non-local budget can still be large, but it
-    // must not be folded into the card budget. UMA is identified by its
-    // shared budget being substantially larger than the local segment.
-    if !is_uma_adapter(groups, radeon_680m) {
+    if !is_uma_adapter(uma, radeon_680m) {
         return None;
     }
-    let cap = std::env::var("LARP_UMA_SHARED_BUDGET_MB")
-        .ok()
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .map_or(UMA_SHARED_DEFAULT, |mb| (mb << 20).clamp(512 << 20, 8 << 30));
-    Some(cap)
+    Some(config.shared_cap)
 }
 
-fn is_uma_adapter(groups: [[u64; 4]; 2], radeon_680m: bool) -> bool {
-    let [local, shared] = groups;
-    radeon_680m || shared[0] > local[0].saturating_mul(2)
+fn is_uma_adapter(uma: bool, radeon_680m: bool) -> bool {
+    uma || radeon_680m
 }
 
 /// Whether the host is currently using the conservative UMA profile.
 pub(crate) fn low_memory_uma() -> bool {
     crate::host::host()
-        .and_then(|h| {
-            let radeon_680m = h.is_radeon_680m();
-            h.video_memory_groups().and_then(|groups| uma_shared_cap(groups, radeon_680m))
-        })
+        .and_then(|h| uma_shared_cap(h.is_uma(), h.is_radeon_680m()))
         .is_some()
 }
 
@@ -214,11 +222,9 @@ fn look() -> (Option<Figures>, u64) {
     let mut uma = false;
     l.figures = crate::host::host().and_then(|h| {
         let radeon_680m = h.is_radeon_680m();
+        let is_uma = h.is_uma();
         let [[local_budget, local_used, ..], [shared_budget, shared_used, ..]] = h.video_memory_groups()?;
-        let shared_cap = uma_shared_cap(
-            [[local_budget, local_used, 0, 0], [shared_budget, shared_used, 0, 0]],
-            radeon_680m,
-        );
+        let shared_cap = uma_shared_cap(is_uma, radeon_680m);
         uma = shared_cap.is_some();
         let shared_budget = shared_cap.map_or(0, |cap| shared_budget.min(cap));
         let shared_used = shared_cap.map_or(0, |_| shared_used);
@@ -275,7 +281,6 @@ pub fn ask_texture_drop(levels: u32) {
 /// coarsest stays.
 const MOST_TEXTURE_DROP: u32 = 2;
 
-const TEXTURE_PRESSURE_RECOVERY_MARGIN: u64 = 512 << 20;
 const TEXTURE_PRESSURE_FIRST_DELAY: Duration = Duration::from_secs(2);
 const TEXTURE_PRESSURE_NEXT_DELAY: Duration = Duration::from_secs(4);
 const TEXTURE_PRESSURE_RECOVERY_DELAY: Duration = Duration::from_secs(12);
@@ -315,7 +320,7 @@ impl TexturePressure {
                 self.over_since = Some(now);
                 return Some(self.adaptive_levels);
             }
-        } else if figures.used.saturating_add(TEXTURE_PRESSURE_RECOVERY_MARGIN) < figures.target() {
+        } else if figures.used.saturating_add(figures.reserve()) < figures.target() {
             self.over_since = None;
             let since = *self.cool_since.get_or_insert(now);
             if self.adaptive_levels > 0 && now.duration_since(since) >= TEXTURE_PRESSURE_RECOVERY_DELAY {
@@ -547,16 +552,20 @@ mod tests {
     }
 
     #[test]
-    fn radeon_680m_uses_uma_profile_even_with_unusual_segment_ratio() {
-        let groups = [[2 << 30, 0, 0, 0], [3 << 30, 0, 0, 0]];
-        assert!(!is_uma_adapter(groups, false));
-        assert!(is_uma_adapter(groups, true));
+    fn radeon_680m_pci_id_enables_uma_fallback() {
+        assert!(!is_uma_adapter(false, false));
+        assert!(is_uma_adapter(false, true));
     }
 
     #[test]
     fn discrete_adapter_is_not_misclassified_as_uma() {
-        let groups = [[8 << 30, 0, 0, 0], [8 << 30, 0, 0, 0]];
-        assert!(!is_uma_adapter(groups, false));
+        // Even a discrete GPU may report a very large non-local segment.
+        assert!(!is_uma_adapter(false, false));
+    }
+
+    #[test]
+    fn architecture_flag_detects_other_uma_adapters() {
+        assert!(is_uma_adapter(true, false));
     }
 
     #[test]
@@ -576,7 +585,7 @@ mod tests {
     fn texture_detail_recovers_one_level_at_a_time_after_cooldown() {
         let mut pressure = TexturePressure { adaptive_levels: 2, ..TexturePressure::default() };
         let start = Instant::now();
-        let cool = make_figures(make_figures(0).target() - TEXTURE_PRESSURE_RECOVERY_MARGIN - 1);
+        let cool = make_figures(make_figures(0).target() - make_figures(0).reserve() - 1);
 
         assert_eq!(pressure.update(cool, 0, start), None);
         assert_eq!(pressure.update(cool, 0, start + Duration::from_millis(11_999)), None);

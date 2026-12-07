@@ -114,6 +114,8 @@ pub(crate) struct Host {
     /// The adapter the device is on, for its memory budget
     /// ([`Host::video_memory`]); `None` if the system does not name it.
     adapter: Option<IDXGIAdapter3>,
+    /// Cached D3D12 architecture flag (or known UMA device-id fallback).
+    uma: bool,
 }
 
 // SAFETY: D3D12 devices, queues, fences and descriptor heaps are
@@ -1876,6 +1878,15 @@ fn create() -> windows::core::Result<Host> {
         }
         // The high-performance adapter with enhanced barriers (#852).
         let device = create_host_device()?;
+        let mut architecture = D3D12_FEATURE_DATA_ARCHITECTURE::default();
+        let architecture_uma = device
+            .CheckFeatureSupport(
+                D3D12_FEATURE_ARCHITECTURE,
+                (&raw mut architecture).cast(),
+                size_of_val(&architecture) as u32,
+            )
+            .is_ok()
+            && architecture.UMA.as_bool();
         #[cfg(feature = "aftermath")]
         crate::aftermath::initialize(&device);
         // The runtime's background work (the driver compiling shaders again
@@ -1931,6 +1942,8 @@ fn create() -> windows::core::Result<Host> {
         // AMD (VendorId 0x1002): the AMD-only translation workarounds (BVH builder
         // atomic UAV fences, `larp_shader::emit::bvh_fences_enabled`); NVIDIA unaffected.
         let ids = adapter.as_ref().and_then(|a| a.GetDesc1().ok()).map(|d| (d.VendorId, d.DeviceId));
+        let uma = architecture_uma || ids == Some((0x1002, 0x1681));
+        tracing::info!(uma, architecture_flag = architecture_uma, "host device: UMA adapter profile");
         let is_amd = ids.is_some_and(|(vendor, _)| vendor == 0x1002);
         larp_shader::emit::set_host_amd(is_amd);
         // The RX 6000 workarounds (AMD RDNA 2 under Windows): by the card's generation, its PCI
@@ -2009,6 +2022,7 @@ fn create() -> windows::core::Result<Host> {
             messages,
             presenter: Mutex::new(None),
             adapter,
+            uma,
         })
     }
 }
@@ -12914,7 +12928,9 @@ impl Meter {
     fn frame(&mut self, hwnd: HWND) {
         let now = std::time::Instant::now();
         if let Some(before) = self.presented.replace(now) {
-            self.intervals.push((now - before).as_micros().min(u128::from(u32::MAX)) as u32);
+            let frame_time = now - before;
+            self.intervals.push(frame_time.as_micros().min(u128::from(u32::MAX)) as u32);
+            crate::bench::presented(crate::frame::current(), frame_time);
         }
         #[cfg(feature = "diagnostics")]
         tracing::trace!(target: "larp_gpu::frame", token = crate::frame::current(), "present: counted");
@@ -13844,6 +13860,11 @@ impl Host {
     /// Whether this is the Rembrandt Radeon 680M used by Ryzen 7 7735HS.
     pub(crate) fn is_radeon_680m(&self) -> bool {
         self.adapter_ids() == Some((0x1002, 0x1681))
+    }
+
+    /// Whether D3D12 reports unified memory, including the Radeon 680M PCI-id fallback.
+    pub(crate) fn is_uma(&self) -> bool {
+        self.uma
     }
 
     /// The host adapter's name as the driver gives it (for the performance
