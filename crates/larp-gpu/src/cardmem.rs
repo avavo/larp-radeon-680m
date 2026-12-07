@@ -159,6 +159,10 @@ pub(crate) struct Figures {
     pub(crate) system: u64,
     /// The card's own memory in use, by the system's count.
     pub(crate) used: u64,
+    /// The capped shared-memory budget included for a UMA adapter.
+    pub(crate) shared_budget: u64,
+    /// Shared memory in use, by the system's count.
+    pub(crate) shared_used: u64,
 }
 
 impl Figures {
@@ -216,12 +220,16 @@ fn look() -> (Option<Figures>, u64) {
             radeon_680m,
         );
         uma = shared_cap.is_some();
-        let system = shared_cap.map_or(local_budget, |cap| local_budget.saturating_add(shared_budget.min(cap)));
-        let used = local_used.saturating_add(shared_cap.map_or(0, |_| shared_used));
+        let shared_budget = shared_cap.map_or(0, |cap| shared_budget.min(cap));
+        let shared_used = shared_cap.map_or(0, |_| shared_used);
+        let system = local_budget.saturating_add(shared_budget);
+        let used = local_used.saturating_add(shared_used);
         Some(Figures {
             budget: if asked == 0 { system } else { system.min(asked) },
             system,
             used,
+            shared_budget,
+            shared_used,
         })
     });
     l.heaps = crate::texheap::bytes().map_or(0, |[heaps, _]| heaps);
@@ -352,6 +360,8 @@ fn adapt_texture_detail(figures: Option<Figures>, uma: bool) {
                 adaptive_levels = levels,
                 used_mb = figures.used >> 20,
                 target_mb = figures.target() >> 20,
+                shared_used_mb = figures.shared_used >> 20,
+                shared_budget_mb = figures.shared_budget >> 20,
                 "card memory: reduced streamed-texture detail after sustained UMA pressure"
             );
         } else if new_total < old_total {
@@ -360,6 +370,8 @@ fn adapt_texture_detail(figures: Option<Figures>, uma: bool) {
                 adaptive_levels = levels,
                 used_mb = figures.used >> 20,
                 target_mb = figures.target() >> 20,
+                shared_used_mb = figures.shared_used >> 20,
+                shared_budget_mb = figures.shared_budget >> 20,
                 "card memory: restored streamed-texture detail after UMA memory recovered"
             );
         }
@@ -501,13 +513,16 @@ pub(crate) fn line(a: &crate::hostmem::Account, kept: u64) -> String {
         )
     });
     format!(
-        "; the card's budget: target {} of a budget of {}{}, the use {} it by {}; by class: {classes} (what no pool names \
+        "; the card's budget: target {} of a budget of {}{}, {} MB free (shared {} of {} MB free), the use {} it by {}; by class: {classes} (what no pool names \
          is with the required){heaps}; since the last line: {} of {} looks over the target, {} kept textures dropped for \
          it ({} MB), {} textures placed in a heap made past it, {} given a heap of their own; of {} streamed textures \
          placed {} on 4 KiB, {} MB less than at 64 KiB",
         mb(f.target()),
         mb(f.budget),
         if f.budget < f.system { " (--card-budget)" } else { "" },
+        mb(f.budget.saturating_sub(f.used)),
+        mb(f.shared_budget.saturating_sub(f.shared_used)),
+        mb(f.shared_budget),
         if f.used > f.target() { "over" } else { "under" },
         mb(f.used.abs_diff(f.target())),
         c[LOOKS_OVER],
@@ -528,7 +543,7 @@ mod tests {
 
     fn make_figures(used: u64) -> Figures {
         let budget = 2 << 30;
-        Figures { budget, system: budget, used }
+        Figures { budget, system: budget, used, shared_budget: 0, shared_used: 0 }
     }
 
     #[test]
