@@ -15,7 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Optional `LARP_BENCH` CSV/JSON benchmark, sampled on presented frames and written on a bounded background queue. Includes average FPS, 1%/0.1% lows, frame-time percentiles, stutters and memory measurements.
 - `LARP_BENCH_WARMUP`, `LARP_BENCH_DIR` and `LARP_BENCH_TAG` settings.
 - Radeon 680M profile retains its 1536 MiB shared-memory ceiling, 128 MiB streamed-mip cache cap and smaller orphan-view cap; experimental orphan-buffer eviction remains disabled.
-- Package defaults remain 720p, 1300 MiB streaming budget, 30 FPS and four pipeline compile workers; existing shader and pipeline caches are kept.
+- Radeon 680M package now uses a 2000 MiB stream budget and full requested texture detail; the UMA pressure controller can lower detail after sustained memory pressure. Resolution stays 720p and frame pacing 30 FPS.
 
 ## [2026.12.06-amd-4.3-test1] – 2026-12-06 (pre-release)
 
