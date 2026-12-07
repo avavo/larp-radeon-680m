@@ -1636,20 +1636,41 @@ fn next(index: usize, workers: usize) -> Option<(Arc<Pending>, bool)> {
 /// translation on the same threads, 2.06 times): 8 / 1.24 = 6.5 and
 /// 24 / 2.06 = 11.7 compiles' worth at once. Offline, 32 threads made the
 /// 83,579 listed pipelines anew in 253 s.
+fn automatic_worker_cap() -> usize {
+    const GIB: u64 = 1 << 30;
+    let installed = crate::host::installed_physical_ram();
+    let cap = match installed {
+        Some(bytes) if bytes <= 16 * GIB => 4,
+        Some(bytes) if bytes <= 24 * GIB => 6,
+        Some(bytes) if bytes <= 32 * GIB => 12,
+        Some(bytes) if bytes <= 64 * GIB => 16,
+        Some(_) => 24,
+        None => 24,
+    };
+    // Shared UMA RAM is also the GPU's memory. Leave more of it for the game
+    // and Windows while shader compilers are active.
+    if crate::cardmem::low_memory_uma() { cap.min(4) } else { cap }
+}
+
 fn worker_count() -> usize {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
     let env_val = std::env::var("LARP_PRELOAD_THREADS")
         .or_else(|_| std::env::var("LARP_PRELOAD_CPU"))
         .ok();
-    let workers = match env_val.as_deref().map(|s| s.trim().to_ascii_lowercase()).as_deref() {
-        Some("low") => (logical / 4).max(1),
-        Some("medium" | "med") => (logical / 2).max(2),
-        Some("high") => (logical * 3 / 4).clamp(2, 24),
-        Some("max" | "full") => logical.clamp(2, 32),
-        Some(n) => n.parse::<usize>().ok().map(|v| v.clamp(1, 32)).unwrap_or((logical * 3 / 4).clamp(2, 24)),
-        None => (logical * 3 / 4).clamp(2, 24),
+    let default = (logical * 3 / 4).clamp(2, 24);
+    let (workers, explicit) = match env_val.as_deref().map(|s| s.trim().to_ascii_lowercase()) {
+        Some(value) => match value.as_str() {
+            "low" => ((logical / 4).max(1), true),
+            "medium" | "med" => ((logical / 2).max(2), true),
+            "high" => ((logical * 3 / 4).clamp(2, 24), true),
+            "max" | "full" => (logical.clamp(2, 32), true),
+            n => n.parse::<usize>().ok().map(|v| (v.clamp(1, 32), true)).unwrap_or((default, false)),
+        },
+        None => (default, false),
     };
-    tracing::info!(workers, "host pipeline workers: started");
+    let memory_cap = (!explicit).then(automatic_worker_cap);
+    let workers = memory_cap.map_or(workers, |cap| workers.min(cap));
+    tracing::info!(workers, explicit, ?memory_cap, "host pipeline workers: started");
     workers
 }
 

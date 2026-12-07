@@ -660,6 +660,15 @@ pub(crate) fn available_physical_ram() -> Option<u64> {
     ok.then_some(m.ullAvailPhys)
 }
 
+/// Installed physical RAM in bytes, used to bound automatic compiler fanout.
+pub(crate) fn installed_physical_ram() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::GetPhysicallyInstalledSystemMemory;
+    let mut kib = 0u64;
+    // SAFETY: a valid pointer to the documented output value.
+    let ok = unsafe { GetPhysicallyInstalledSystemMemory(&mut kib) } != 0;
+    (ok && kib != 0).then_some(kib.saturating_mul(1024))
+}
+
 /// Effective idle timeout (in milliseconds) for system-RAM caches (loose
 /// shadows), scaled down
 /// when free physical RAM is low. Never returns less than 2,000 ms.

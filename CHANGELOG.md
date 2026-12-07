@@ -129,5 +129,6 @@ Based on gamingwithhomie/larp `1c2a608` with its changes up to `d5656ef3`.
 
 - Lowered the automatic UMA shared-memory ceiling to 1536 MiB.
 - Reduced retained streamed mip cache to 128 MiB on UMA adapters.
-- The packaged launcher sets a 1300 MB stream budget, 720p output and two shader-build threads for the 680M.
+- The packaged launcher sets a 1300 MB stream budget, 720p output, four shader-build threads and four DirectStorage workers for the 680M; the 40 FPS target and 8 ms pipeline wait favor responsive frame pacing.
 - Automatic release of experimental orphan buffers is not enabled because shaders can still observe an empty page after eviction.
+- Automatic shader compiler fanout now respects installed RAM and caps at four workers on UMA; stale ownerless views also have a smaller UMA cap to contain long-session RAM growth and frame-time degradation.

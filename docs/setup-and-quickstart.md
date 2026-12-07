@@ -73,7 +73,7 @@ If your PC has both an Intel/AMD integrated GPU and a dedicated NVIDIA/AMD GPU, 
 | **12 GB** (RTX 3060 12GB, 4070, 5070, RX 6700 XT / 9060 XT) | `series-s.cmd` *(or `series-x.cmd` w/ budget)* | `stream_budget = 3000` (if Series X) | DLSS/FSR Quality or Balanced, Frame Gen 2x |
 | **8–10 GB** (RTX 3070, 3070 Ti, 3080 10GB, 4060 Ti 8GB) | **`series-s.cmd`** | `stream_budget = 2500` | DLSS Quality or Balanced, Frame Gen 2x, Texture Detail Default/-1 |
 | **6 GB** (RTX 2060, 3060 Laptop, 4050 Laptop — *tight!*) | **`series-s.cmd`** | `stream_budget = 1500` | DLSS Performance, Texture Detail -2, close browsers/overlays |
-| **Integrated UMA** (Radeon 680M, 16 GB system RAM) | **`series-s.cmd`** | `stream_budget = 1300`, `compile_threads = 2`, `LARP_RESOLUTION=720p` in `launch.ps1` | FSR Performance, Texture Detail -2, Frame Generation off |
+| **Integrated UMA** (Radeon 680M, 16 GB system RAM) | **`series-s.cmd`** | `stream_budget = 1300`, `frame_rate = 40`, `compile_threads = 4`, `pipeline_wait = 8`, `resolution = 720p` | FSR Ultra Performance, Texture Detail -2, Frame Generation off |
 
 > [!NOTE]
 > **Do I always launch via `series-s.cmd` or `series-x.cmd`?**

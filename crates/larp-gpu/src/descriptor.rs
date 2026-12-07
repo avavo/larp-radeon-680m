@@ -809,7 +809,7 @@ fn ownerless_cap() -> usize {
         std::env::var("LARP_OWNERLESS_VIEWS")
             .ok()
             .and_then(|v| v.trim().parse().ok())
-            .unwrap_or(1 << 20)
+            .unwrap_or_else(|| if crate::cardmem::low_memory_uma() { 1 << 18 } else { 1 << 20 })
     })
 }
 
