@@ -262,8 +262,20 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "4" => Some(3.0),
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
         },
-        // One of the title's sizes, by its text (`2560x1440`).
-        Target::OutputSize { .. } => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+        // One of the title's sizes, by its text (`2560x1440`), or a common
+        // height alias (`720p`). The launcher uses aliases; resolving them
+        // here ensures the swap chain is created at the requested size too.
+        Target::OutputSize { .. } => {
+            let text = text.trim();
+            s.choices
+                .iter()
+                .find(|c| c.text.eq_ignore_ascii_case(text))
+                .or_else(|| {
+                    let height = text.strip_suffix('p').or_else(|| text.strip_suffix('P'))?.parse::<u32>().ok()?;
+                    s.choices.iter().find(|c| size_of(c.value).1 == height)
+                })
+                .map(|c| c.value)
+        }
         // The levels down, 0 to 2 (0 or 1 for a switch), or one of the
         // option's own values.
         Target::TextureDetail | Target::FirstPerson | Target::DarnerMouse => match text.trim() {
@@ -284,7 +296,15 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         }
     };
     match value {
-        Some(v) => Some((text.trim().to_owned(), v)),
+        Some(v) => {
+            let text = if matches!(s.target, Target::OutputSize { .. }) {
+                let (width, height) = size_of(v);
+                format!("{width}x{height}")
+            } else {
+                text.trim().to_owned()
+            };
+            Some((text, v))
+        }
         None => {
             tracing::warn!("settings: {var}={text} is not a value this option takes, not used");
             None
