@@ -1668,7 +1668,15 @@ fn worker_count() -> usize {
         },
         None => (default, false),
     };
-    let memory_cap = (!explicit).then(automatic_worker_cap);
+    // An explicit `max` must not bypass the RAM cap on UMA: the compiler,
+    // game and integrated GPU all allocate from the same physical memory.
+    // Keep explicit control on discrete-GPU systems, where that memory is
+    // not shared with the host.
+    let memory_cap = if !explicit || crate::cardmem::low_memory_uma() {
+        Some(automatic_worker_cap())
+    } else {
+        None
+    };
     let workers = memory_cap.map_or(workers, |cap| workers.min(cap));
     tracing::info!(workers, explicit, ?memory_cap, "host pipeline workers: started");
     workers
