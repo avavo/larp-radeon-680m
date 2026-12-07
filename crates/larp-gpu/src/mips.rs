@@ -1735,13 +1735,13 @@ impl Store {
 }
 
 /// `LARP_KEPT_MIPS_MB=<n>`: the most the store keeps, in MiB. On a UMA
-/// adapter the unset default is 256 MiB; elsewhere it is as much as the
+/// adapter the unset default is 128 MiB; elsewhere it is as much as the
 /// card's budget leaves ([`Store::trim`]).
 fn kept_cap() -> Option<u64> {
     static CAP: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *CAP.get_or_init(|| {
         let cap = parse_kept_cap(std::env::var("LARP_KEPT_MIPS_MB").ok().as_deref())
-            .or_else(|| crate::cardmem::low_memory_uma().then_some(256 << 20));
+            .or_else(|| crate::cardmem::low_memory_uma().then_some(128 << 20));
         if let Some(bytes) = cap {
             tracing::info!(mb = bytes >> 20, "kept mip levels: no more than this kept");
         }

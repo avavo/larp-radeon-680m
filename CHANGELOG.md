@@ -125,3 +125,9 @@ Based on gamingwithhomie/larp `1c2a608` with its changes up to `d5656ef3`.
 ### Notes
 - The first start translates every shader once.
 - Tested on an AMD Radeon RX 7800 XT (RDNA 3) with ray tracing on.
+# UMA / Radeon 680M memory safety
+
+- Lowered the automatic UMA shared-memory ceiling to 2 GiB.
+- Reduced retained streamed mip cache to 128 MiB on UMA adapters.
+- The packaged launcher now enables orphan-buffer reclamation and cleans only regenerable caches when the cache exceeds 3 GiB; compiled shader translations are kept.
+- The 680M package defaults to an 1800 MB stream budget, four shader-build threads, and drawn-only pipeline preload.

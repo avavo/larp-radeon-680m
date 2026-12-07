@@ -106,7 +106,10 @@ pub fn ask(budget: Option<u64>) {
 /// 680M reports a small local segment and a much larger non-local segment;
 /// treating the latter as freely available lets D3D12 push the game into
 /// system-RAM pressure and eventual device removal.
-const UMA_SHARED_DEFAULT: u64 = 3 << 30;
+// 2 GiB is a safer ceiling for 680M-class iGPUs: Windows and the game still
+// need the rest of system RAM, even though DXGI reports it as non-local video
+// memory. Users with more headroom can raise it with LARP_UMA_SHARED_BUDGET_MB.
+const UMA_SHARED_DEFAULT: u64 = 2 << 30;
 
 /// The effective shared-memory cap for a UMA adapter, or `None` for a
 /// discrete adapter or an explicitly disabled profile. The profile is
