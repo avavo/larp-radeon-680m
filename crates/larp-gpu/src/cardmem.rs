@@ -102,6 +102,45 @@ pub fn ask(budget: Option<u64>) {
     }
 }
 
+/// The default shared-memory allowance for integrated/UMA adapters. The
+/// 680M reports a small local segment and a much larger non-local segment;
+/// treating the latter as freely available lets D3D12 push the game into
+/// system-RAM pressure and eventual device removal.
+const UMA_SHARED_DEFAULT: u64 = 3 << 30;
+
+/// The effective shared-memory cap for a UMA adapter, or `None` for a
+/// discrete adapter or an explicitly disabled profile. The profile is
+/// deliberately opt-out: `LARP_UMA_PROFILE=0` disables it and
+/// `LARP_UMA_SHARED_BUDGET_MB` adjusts its shared allowance.
+fn uma_shared_cap(groups: [[u64; 4]; 2]) -> Option<u64> {
+    let disabled = std::env::var("LARP_UMA_PROFILE").is_ok_and(|v| {
+        matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no")
+    });
+    if disabled {
+        return None;
+    }
+    let [local, shared] = groups;
+    // On a discrete adapter the non-local budget can still be large, but it
+    // must not be folded into the card budget. UMA is identified by its
+    // shared budget being substantially larger than the local segment.
+    if shared[0] <= local[0].saturating_mul(2) {
+        return None;
+    }
+    let cap = std::env::var("LARP_UMA_SHARED_BUDGET_MB")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map_or(UMA_SHARED_DEFAULT, |mb| (mb << 20).clamp(512 << 20, 8 << 30));
+    Some(cap)
+}
+
+/// Whether the host is currently using the conservative UMA profile.
+pub(crate) fn low_memory_uma() -> bool {
+    crate::host::host()
+        .and_then(|h| h.video_memory_groups())
+        .and_then(uma_shared_cap)
+        .is_some()
+}
+
 /// The card's memory as the layer goes by it, in bytes.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Figures {
@@ -159,10 +198,16 @@ fn look() -> (Option<Figures>, u64) {
         return (l.figures, l.heaps);
     }
     let asked = ASKED.load(Relaxed);
-    l.figures = crate::host::host().and_then(|h| h.video_memory()).map(|[system, used, ..]| Figures {
-        budget: if asked == 0 { system } else { system.min(asked) },
-        system,
-        used,
+    l.figures = crate::host::host().and_then(|h| {
+        let [[local_budget, local_used, ..], [shared_budget, shared_used, ..]] = h.video_memory_groups()?;
+        let shared_cap = uma_shared_cap([[local_budget, 0, 0, 0], [shared_budget, 0, 0, 0]]);
+        let system = shared_cap.map_or(local_budget, |cap| local_budget.saturating_add(shared_budget.min(cap)));
+        let used = local_used.saturating_add(shared_cap.map_or(0, |_| shared_used));
+        Some(Figures {
+            budget: if asked == 0 { system } else { system.min(asked) },
+            system,
+            used,
+        })
     });
     l.heaps = crate::texheap::bytes().map_or(0, |[heaps, _]| heaps);
     PLACED_SINCE.store(0, Relaxed);

@@ -345,7 +345,9 @@ static RELEASED: AtomicU64 = AtomicU64::new(0);
 /// earlier run asked for them ([`drawn_before`]).
 static KEPT_DRAWN: AtomicU64 = AtomicU64::new(0);
 
-/// `LARP_KEEP_DRAWN` (default on; `0` or `off` turns it off): the graphics
+/// `LARP_KEEP_DRAWN` (default on; `0` or `off` turns it off). On the
+/// conservative UMA profile it defaults off to avoid retaining driver code
+/// in system RAM; an explicit variable always wins: the graphics
 /// pipelines draws ask for are listed on disk (`super::created::note_drawn`),
 /// and at the next start each listed one is kept once made instead of being
 /// released for its blob. Released, the first draw with it makes it again
@@ -356,7 +358,7 @@ static KEPT_DRAWN: AtomicU64 = AtomicU64::new(0);
 fn keep_drawn() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var("LARP_KEEP_DRAWN").map_or(true, |v| v != "0" && !v.eq_ignore_ascii_case("off"));
+        let on = std::env::var("LARP_KEEP_DRAWN").map_or(!crate::cardmem::low_memory_uma(), |v| v != "0" && !v.eq_ignore_ascii_case("off"));
         tracing::info!(on, "pipelines: the ones draws asked for in earlier runs kept once made (LARP_KEEP_DRAWN)");
         on
     })
