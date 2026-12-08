@@ -3,23 +3,6 @@
 Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] – 2026-12-07
-
-### Fixed
-- UMA detection now uses `D3D12_FEATURE_DATA_ARCHITECTURE.UMA`, with Radeon 680M PCI ID `1002:1681` as fallback. Large non-local memory budgets no longer misclassify discrete GPUs.
-- The UMA shared-budget environment settings are parsed once instead of on every memory-budget refresh.
-- Texture detail recovery uses the active memory reserve (minimum 256 MiB), avoiding a fixed 512 MiB recovery threshold on smaller budgets.
-- Discrete-GPU pipeline worker caps now scale with installed RAM (4 through 8 GB, 8 through 16 GB, 12 through 24 GB, 16 through 32 GB and 24 above); UMA remains capped at four.
-- Radeon 680M preset: replace unsupported `off` values in ray-tracing quality fields with valid `low` values, restore async compute, raise object-detail distance from 0.25 to 0.5, and return texture upgrades from one to the title default of five per frame.
-- The launcher now accepts and applies a 15 FPS cap through `options.ini`, the graphical launcher and the in-game settings hook.
-
-### Added
-- Optional `LARP_BENCH` CSV/JSON benchmark, sampled on presented frames and written on a bounded background queue. Includes average FPS, 1%/0.1% lows, frame-time percentiles, stutters and memory measurements.
-- `LARP_BENCH_WARMUP`, `LARP_BENCH_DIR` and `LARP_BENCH_TAG` settings.
-- Radeon 680M profile retains its 1536 MiB shared-memory ceiling, 128 MiB streamed-mip cache cap and smaller orphan-view cap; experimental orphan-buffer eviction remains disabled.
-- Radeon 680M package uses a 2000 MiB stream budget and requests streamed textures one level below full to leave memory for map assets. The UMA pressure controller can lower detail further after sustained memory pressure. Resolution stays 720p and frame pacing 30 FPS.
-- The 680M runtime profile lowers retained mips to 64 MiB, limits background pipeline workers to four, and clears only regenerable image/DStorage cache once their combined size exceeds 1 GiB; shader, pipeline, save and log data are preserved.
-
 ## [2026.12.06-amd-4.3-test1] – 2026-12-06 (pre-release)
 
 Test build for AMD Radeon RX 6000 (RDNA 2), on top of 2026.12.05-amd-4.2. Shader recompile: yes.
