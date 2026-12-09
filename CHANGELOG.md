@@ -3,6 +3,14 @@
 Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.2] – 2026-12-09
+
+### Fixed
+- `texture_detail = -1` and `-2` now select one and two levels below Full instead of being rejected and falling back to the default.
+
+### Preserved
+- The 20 and 24 FPS caps and FSR Ultra Mega Performance from r1.0.1.
+
 ## [r1.0.1] – 2026-12-09
 
 ### Added
