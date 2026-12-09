@@ -198,11 +198,26 @@ fn parse(s: &Setting, value: &str) -> Option<Pick> {
     {
         return Some(Some(i));
     }
+    if let Some(n) = texture_detail_legacy_value(s.target, value) {
+        return s.choices.iter().position(|c| (c.value - n).abs() < 1e-4).map(Some);
+    }
     let n = value.parse::<f64>().ok()?;
     s.choices
         .iter()
         .position(|c| (c.value - n).abs() < 1e-4)
         .map(Some)
+}
+
+/// The old signed values for texture detail: -1 and -2 are levels below full.
+fn texture_detail_legacy_value(target: Target, text: &str) -> Option<f64> {
+    if target != Target::TextureDetail {
+        return None;
+    }
+    match text.trim().parse::<f64>().ok()? {
+        n if n == -1.0 => Some(1.0),
+        n if n == -2.0 => Some(2.0),
+        _ => None,
+    }
 }
 
 /// The environment's value for `s`, if a variable fixes it.
@@ -282,7 +297,8 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "0" => Some(0.0),
             "1" => Some(1.0),
             "2" if s.target == Target::TextureDetail => Some(2.0),
-            t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
+            t => texture_detail_legacy_value(s.target, t)
+                .or_else(|| s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value)),
         },
         Target::Language => {
             let trimmed = text.trim();
@@ -947,5 +963,19 @@ mod tests {
         assert_eq!(parse(s, "0"), Some(Some(0)));
         assert_eq!(parse(s, "1"), Some(Some(1)));
         assert_eq!(parse(s, "boost"), None);
+    }
+
+    #[test]
+    fn texture_detail_legacy_negative_values_select_their_real_levels() {
+        let s = SETTINGS.iter().find(|s| s.key == "texture_detail").expect("the texture-detail option");
+        assert_eq!(parse(s, "full"), Some(Some(0)));
+        assert_eq!(parse(s, "-1"), Some(Some(1)));
+        assert_eq!(parse(s, "-1.0"), Some(Some(1)));
+        assert_eq!(parse(s, "1 level down"), Some(Some(1)));
+        assert_eq!(parse(s, "-2"), Some(Some(2)));
+        assert_eq!(parse(s, "-2.0"), Some(Some(2)));
+        assert_eq!(parse(s, "2 levels down"), Some(Some(2)));
+        assert_eq!(parse(s, "-3"), None);
+        assert_eq!(texture_detail_legacy_value(Target::FirstPerson, "-1"), None);
     }
 }
