@@ -263,7 +263,8 @@ pub(crate) fn figures() -> Option<Figures> {
 /// levels through its own jobs and sets its own views. Textures loaded
 /// whole with their resource have no bands and keep every level.
 static TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
-/// Additional detail levels dropped automatically while UMA memory stays over budget.
+/// Additional levels dropped automatically while UMA memory stays over budget;
+/// this is used only when the player selects Full, so manual -1/-2 choices stay exact.
 static ADAPTIVE_TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
 
 /// Whether the title's band choice is the layer's (`stream_band` placed).
@@ -299,7 +300,14 @@ impl TexturePressure {
     }
 
     fn update(&mut self, figures: Figures, manual_levels: u32, now: Instant) -> Option<u32> {
-        let available = MOST_TEXTURE_DROP.saturating_sub(manual_levels.min(MOST_TEXTURE_DROP));
+        if manual_levels > 0 {
+            let changed = self.adaptive_levels != 0;
+            self.adaptive_levels = 0;
+            self.clear_intervals();
+            return changed.then_some(0);
+        }
+
+        let available = MOST_TEXTURE_DROP;
         if self.adaptive_levels > available {
             self.adaptive_levels = available;
             self.over_since = None;
@@ -384,10 +392,12 @@ fn adapt_texture_detail(figures: Option<Figures>, uma: bool) {
 }
 
 fn total_texture_drop(manual_levels: u32, adaptive_levels: u32) -> u32 {
-    manual_levels
-        .min(MOST_TEXTURE_DROP)
-        .saturating_add(adaptive_levels.min(MOST_TEXTURE_DROP))
-        .min(MOST_TEXTURE_DROP)
+    let manual = manual_levels.min(MOST_TEXTURE_DROP);
+    if manual > 0 {
+        manual
+    } else {
+        adaptive_levels.min(MOST_TEXTURE_DROP)
+    }
 }
 
 /// The levels below the title's choice; read at every band the title
@@ -594,22 +604,27 @@ mod tests {
     }
 
     #[test]
-    fn manual_and_adaptive_texture_levels_share_the_two_level_limit() {
+    fn manual_texture_levels_are_exact_and_full_uses_adaptation() {
         assert_eq!(total_texture_drop(0, 2), 2);
-        assert_eq!(total_texture_drop(1, 1), 2);
+        assert_eq!(total_texture_drop(1, 1), 1);
         assert_eq!(total_texture_drop(2, 2), 2);
         assert_eq!(total_texture_drop(u32::MAX, u32::MAX), 2);
     }
 
     #[test]
-    fn manual_texture_setting_caps_adaptive_pressure_response() {
+    fn selecting_manual_texture_detail_clears_automatic_levels() {
         let mut pressure = TexturePressure { adaptive_levels: 2, ..TexturePressure::default() };
         let now = Instant::now();
         let over = make_figures(make_figures(0).target() + 1);
 
-        assert_eq!(pressure.update(over, 1, now), Some(1));
-        assert_eq!(pressure.update(over, 2, now), Some(0));
-        assert_eq!(total_texture_drop(2, pressure.adaptive_levels), 2);
+        assert_eq!(pressure.update(over, 1, now), Some(0));
+        assert_eq!(pressure.adaptive_levels, 0);
+        assert_eq!(total_texture_drop(1, pressure.adaptive_levels), 1);
+        assert_eq!(
+            pressure.update(over, 1, now + Duration::from_secs(10)),
+            None
+        );
+        assert_eq!(pressure.adaptive_levels, 0);
     }
 
     #[test]

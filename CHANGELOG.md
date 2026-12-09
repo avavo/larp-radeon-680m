@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.0.2] – 2026-12-09
 
 ### Fixed
-- `texture_detail = -1` and `-2` now select one and two levels below Full instead of being rejected and falling back to the default.
+- `texture_detail = -1` and `-2` select exactly one and two levels below Full; UMA pressure adaptation no longer silently changes a manual selection. Automatic texture reduction remains available when Full is selected.
 
 ### Preserved
 - The 20 and 24 FPS caps and FSR Ultra Mega Performance from r1.0.1.
