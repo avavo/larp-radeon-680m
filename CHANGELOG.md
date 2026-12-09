@@ -3,6 +3,12 @@
 Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [r1.0.1] – 2026-12-09
+
+### Added
+- Frame-rate caps of 20 and 24 FPS alongside the existing 15 FPS cap.
+- FSR Ultra Mega Performance upscaling mode (0.25 render scale).
+
 ## [2026.12.06-amd-4.3-test1] – 2026-12-06 (pre-release)
 
 Test build for AMD Radeon RX 6000 (RDNA 2), on top of 2026.12.05-amd-4.2. Shader recompile: yes.

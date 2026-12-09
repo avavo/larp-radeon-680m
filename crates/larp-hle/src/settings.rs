@@ -220,16 +220,18 @@ fn texture_detail_legacy_value(target: Target, text: &str) -> Option<f64> {
     }
 }
 
+/// A render scale the environment may request for DLSS or FSR.
+fn parse_upscaler_scale(text: &str) -> Option<f64> {
+    let value = text.trim().parse::<f64>().ok()?;
+    (0.25..=1.0).contains(&value).then_some(value)
+}
+
 /// The environment's value for `s`, if a variable fixes it.
 fn env(s: &Setting) -> Option<(String, f64)> {
     let var = s.env?;
     let text = std::env::var(var).ok()?;
     let value = match s.target {
-        Target::UpscalerScale => text
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|v| (0.33..=1.0).contains(v)),
+        Target::UpscalerScale => parse_upscaler_scale(&text),
         Target::Field { .. } => text
             .trim()
             .parse::<u32>()
@@ -379,6 +381,7 @@ fn display_choice(target: Target, text: &str) -> String {
         "balanced" => Some("menu.choice.balanced"),
         "performance" => Some("menu.choice.performance"),
         "ultra performance" => Some("menu.choice.ultra_performance"),
+        "ultra mega performance (FSR)" => Some("menu.choice.ultra_mega_performance"),
         "boost" => Some("menu.choice.boost"),
         "full" => Some("menu.choice.full"),
         "1 level down" => Some("menu.choice.1_level_down"),
@@ -953,6 +956,16 @@ mod tests {
         assert_eq!(effective_block_value("taa", None, true, true), None);
         // Other settings are unaffected.
         assert_eq!(effective_block_value("sharpen", None, true, false), None);
+    }
+
+    #[test]
+    fn ultra_mega_fsr_scale_is_supported_and_bounded() {
+        let s = SETTINGS.iter().find(|s| s.key == "upscaler_mode").expect("the upscaler mode");
+        assert_eq!(parse(s, "ultra mega performance"), Some(Some(5)));
+        assert_eq!(parse(s, "0.25"), Some(Some(5)));
+        assert_eq!(parse_upscaler_scale("0.25"), Some(0.25));
+        assert_eq!(parse_upscaler_scale("0.24"), None);
+        assert_eq!(parse_upscaler_scale("1.01"), None);
     }
 
     #[test]

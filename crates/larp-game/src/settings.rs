@@ -267,7 +267,7 @@ pub const SETTINGS: &[Setting] = &[
         // target interval and the game timer's least step from it at
         // every apply.
         target: field(0x660, Kind::U32),
-        choices: &[c("15", 15.0), c("30", 30.0), c("40", 40.0), c("60", 60.0)],
+        choices: &[c("15", 15.0), c("20", 20.0), c("24", 24.0), c("30", 30.0), c("40", 40.0), c("60", 60.0)],
         when: When::Now,
         env: Some("LARP_FRAME_RATE"),
     },
@@ -285,7 +285,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "upscaler_mode",
         page: Page::Picture,
         label: "Upscaler mode",
-        about: "Render size while DLSS or FSR upscales, each side as a part of the output's: native 1 (the upscaler only smooths edges: FSR native AA, DLAA), quality 0.667, balanced 0.58, performance 0.5, ultra performance 0.333, to the nearest multiple of 16 pixels.",
+        about: "Render size while DLSS or FSR upscales, each side as a part of the output's: native 1 (the upscaler only smooths edges: FSR native AA, DLAA), quality 0.667, balanced 0.58, performance 0.5, ultra performance 0.333, Ultra Mega Performance (FSR) 0.25, to the nearest multiple of 16 pixels.",
         target: Target::UpscalerScale,
         choices: &[
             c("native", 1.0),
@@ -293,6 +293,7 @@ pub const SETTINGS: &[Setting] = &[
             c("balanced", 0.58),
             c("performance", 0.5),
             c("ultra performance", 1.0 / 3.0),
+            c("ultra mega performance", 0.25),
         ],
         when: When::Reset,
         env: Some("LARP_UPSCALER_SCALE"),
