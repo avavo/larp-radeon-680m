@@ -1843,7 +1843,29 @@ extern "system" fn stream_band(d2: f32, thresholds: *const f32, n: u32, scale: f
         thresholds.iter().position(|&t| t > x).unwrap_or(n as usize)
     };
     let band = 3u32.saturating_sub(i as u32);
-    band.saturating_sub(larp_hle::cardmem::texture_drop())
+    lower_stream_band(band, larp_hle::cardmem::texture_drop())
+}
+
+fn lower_stream_band(band: u32, levels: u32) -> u32 {
+    band.saturating_sub(levels)
+}
+
+#[cfg(test)]
+mod texture_detail_tests {
+    use super::lower_stream_band;
+
+    #[test]
+    fn manual_modes_drop_one_or_two_streamed_texture_bands() {
+        assert_eq!(lower_stream_band(3, 0), 3);
+        assert_eq!(lower_stream_band(3, 1), 2);
+        assert_eq!(lower_stream_band(3, 2), 1);
+    }
+
+    #[test]
+    fn coarsest_band_never_underflows() {
+        assert_eq!(lower_stream_band(0, 1), 0);
+        assert_eq!(lower_stream_band(1, 2), 0);
+    }
 }
 
 /// Replaces the title's band choice of streamed textures in the image at
@@ -1860,7 +1882,11 @@ pub fn stream_band_choice(blake3_hex: &str, base: usize) {
     match unsafe { larp_loader::replace(base + f.rva, f.entry, stream_band as *const () as usize) } {
         Ok(()) => {
             larp_hle::cardmem::texture_drop_placed();
-            tracing::debug!("hook: tex_stream_band_from_thresholds at title+{:#x} replaced (texture detail)", f.rva);
+            let levels = larp_hle::cardmem::texture_drop();
+            tracing::info!(
+                "hook: tex_stream_band_from_thresholds at title+{:#x} replaced (texture detail: {levels} levels down)",
+                f.rva
+            );
         }
         Err(e) => tracing::warn!("hook: tex_stream_band_from_thresholds at title+{:#x} not replaced: {e}; {WITHOUT}", f.rva),
     }
