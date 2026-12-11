@@ -1,0 +1,4 @@
+Larp Radeon 680M release 1.0.3.
+larp.exe built from github.com/avavo/larp-radeon-680m, branch feature/rx580-port-extras, commit 3c9a59bfa3361125c2649d337ccbeffbe3fed097 (Windows x64, Rust 1.98.1, MSVC).
+Runtime package based on github.com/iceboerg00/larp-amd release amd-4.6.1.
+Includes the UMA texture-detail preservation fix and the launcher and F10 stream-budget selector. The Radeon 680M package starts with a manual 2000 MB budget; Automatic is available only as an explicit choice. RX 580 hash/address patches and the forced memory watchdog are not included.
