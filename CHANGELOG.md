@@ -3,6 +3,17 @@
 Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.4] – 2026-12-11
+
+### Fixed
+- Restored the familiar Game/Troubleshooting/Controls launcher and integrated the stream-budget selector without replacing the existing interface.
+- Restored a runner that accepts the pre-existing `pipeline_background_threads` option (1–32) without removing or applying it; runtime r1.0.1 ignores the setting.
+- Preserved the user's other launcher, F10, input, save, cache and log data during installation.
+
+### Unchanged
+- The `larp.exe` runtime from 1.0.3, including the UMA texture-detail fix and manual 2000 MB starting budget.
+- No RX 580-only patches, address modifications, forced watchdog, or experimental frame-generation defaults.
+
 ## [1.0.3] – 2026-12-11
 
 ### Added

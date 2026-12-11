@@ -16,7 +16,7 @@ Comece com o perfil **Series S** no launcher. Use 1280×720 ou 1600×900 e FSR Q
 
 Use um limite de 30 FPS durante o primeiro teste. Um sistema com memória rápida e refrigeração adequada pode testar 40 FPS depois. Frame generation deve ficar desligado até a imagem base manter uma taxa estável.
 
-A configuração `stream_budget` limita a quantidade de dados que o título tenta manter em streaming. Ela aparece na aba **Problems** e, dentro do jogo, na página Picture do **F10** como **LARP stream budget (MB)**. O perfil começa em `2000` MB manual para a 680M; no F10, `Default` segue o launcher, e **Automatic** (limite do jogo) é uma escolha explícita. Se o F9 indicar pressão de memória, reduza manualmente para `1500` MB; `2500` MB é outra opção conforme a RAM disponível. Mudanças feitas no F10 valem no próximo início. Limites excessivamente baixos podem fazer texturas e geometria recarregarem repetidamente; essa opção não encerra o jogo.
+A configuração `stream_budget` limita a quantidade de dados que o título tenta manter em streaming. Ela aparece na aba **Game** e, dentro do jogo, na página Picture do **F10** como **LARP stream budget (MB)**. O perfil começa em `2000` MB manual para a 680M; no F10, `Default` segue a configuração do launcher, e **Automatic** (limite do jogo) é uma escolha explícita. Se o F9 indicar pressão de memória, reduza manualmente para `1500` MB; `2500` MB é outra opção conforme a RAM disponível. As opções 3977 MB e 6236 MB correspondem aos limites Series S e Series X do jogo. Mudanças feitas no F10 valem no próximo início. Limites excessivamente baixos podem fazer recursos recarregarem repetidamente.
 
 ```ini
 # options.ini
