@@ -22,14 +22,15 @@ mod file;
 mod menu;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use larp_game::hooks::SettingsManager;
 use larp_game::settings::{BLOCK_SIZE, Kind, SETTINGS, Setting, Target, When, size, size_of};
 
 pub use menu::{
-    BACK, CONFIRM, DOWN, FIRST_PERSON, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, UP, input, is_open,
+    BACK, CONFIRM, DOWN, FIRST_PERSON, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, UP, input,
+    is_open,
 };
 
 /// An option's value: one of its choices, or `None`, the title's own (the
@@ -71,7 +72,10 @@ impl Opt {
             When::Now | When::Reset if !live && self.def.target.in_block() => {
                 When::Start("no hook of the condition of the settings manager's update")
             }
-            When::Reset if matches!(self.def.target, Target::Upscaler | Target::UpscalerScale) && !larp_gpu::dlss::live() => {
+            When::Reset
+                if matches!(self.def.target, Target::Upscaler | Target::UpscalerScale)
+                    && !larp_gpu::dlss::live() =>
+            {
                 When::Start("neither DLSS nor FSR is there, or no hook of the title's frame reset")
             }
             w => w,
@@ -82,7 +86,10 @@ impl Opt {
         match pick {
             Some(i) => self.def.choices[i].text.to_owned(),
             None if let Some(ours) = self.def.target.layer_default() => format!("default ({ours})"),
-            None if self.def.key == "taa" && larp_gpu::dlss::external_active() && !keep_game_taa() => {
+            None if self.def.key == "taa"
+                && larp_gpu::dlss::external_active()
+                && !keep_game_taa() =>
+            {
                 "default (0)".to_owned()
             }
             None => match self.title {
@@ -106,7 +113,10 @@ impl Opt {
                 };
                 format!("{default_word} ({ours_label})")
             }
-            None if self.def.key == "taa" && larp_gpu::dlss::external_active() && !keep_game_taa() => {
+            None if self.def.key == "taa"
+                && larp_gpu::dlss::external_active()
+                && !keep_game_taa() =>
+            {
                 format!("{} (0)", larp_core::i18n::text("menu.value.default"))
             }
             None => {
@@ -199,7 +209,11 @@ fn parse(s: &Setting, value: &str) -> Option<Pick> {
         return Some(Some(i));
     }
     if let Some(n) = texture_detail_legacy_value(s.target, value) {
-        return s.choices.iter().position(|c| (c.value - n).abs() < 1e-4).map(Some);
+        return s
+            .choices
+            .iter()
+            .position(|c| (c.value - n).abs() < 1e-4)
+            .map(Some);
     }
     let n = value.parse::<f64>().ok()?;
     s.choices
@@ -245,7 +259,11 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "0" if s.target == Target::Upscaler => Some(0.0),
             "1" => Some(1.0),
             "2" => Some(2.0),
-            t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
+            t => s
+                .choices
+                .iter()
+                .find(|c| c.text.eq_ignore_ascii_case(t))
+                .map(|c| c.value),
         },
         // A strength from 0 to 1, or off.
         Target::Sharpening => match text.trim() {
@@ -255,20 +273,32 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::Borderless => match text.trim() {
             "0" => Some(0.0),
             "1" => Some(1.0),
-            t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
+            t => s
+                .choices
+                .iter()
+                .find(|c| c.text.eq_ignore_ascii_case(t))
+                .map(|c| c.value),
         },
         Target::Exposure => match text.trim() {
             t if t.eq_ignore_ascii_case("off") => Some(0.0),
             t => t.parse::<f64>().ok().filter(|v| (-2.0..=2.0).contains(v)),
         },
         // One of the option's own values, by its text.
-        Target::Reflex => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+        Target::Reflex => s
+            .choices
+            .iter()
+            .find(|c| c.text.eq_ignore_ascii_case(text.trim()))
+            .map(|c| c.value),
         // Also the switch's old numbers, which the documented variable
         // takes: 0 off, 1 on.
         Target::AntiLag2 => match text.trim() {
             "0" => Some(0.0),
             "1" => Some(1.0),
-            t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
+            t => s
+                .choices
+                .iter()
+                .find(|c| c.text.eq_ignore_ascii_case(t))
+                .map(|c| c.value),
         },
         // The same, or the variable's numbers: 0 none, 1 or 2 one picture
         // to each frame, 3 two, 4 three.
@@ -277,7 +307,11 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "1" | "2" => Some(1.0),
             "3" => Some(2.0),
             "4" => Some(3.0),
-            t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
+            t => s
+                .choices
+                .iter()
+                .find(|c| c.text.eq_ignore_ascii_case(t))
+                .map(|c| c.value),
         },
         // One of the title's sizes, by its text (`2560x1440`), or a common
         // height alias (`720p`). The launcher uses aliases; resolving them
@@ -288,7 +322,11 @@ fn env(s: &Setting) -> Option<(String, f64)> {
                 .iter()
                 .find(|c| c.text.eq_ignore_ascii_case(text))
                 .or_else(|| {
-                    let height = text.strip_suffix('p').or_else(|| text.strip_suffix('P'))?.parse::<u32>().ok()?;
+                    let height = text
+                        .strip_suffix('p')
+                        .or_else(|| text.strip_suffix('P'))?
+                        .parse::<u32>()
+                        .ok()?;
                     s.choices.iter().find(|c| size_of(c.value).1 == height)
                 })
                 .map(|c| c.value)
@@ -299,8 +337,12 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "0" => Some(0.0),
             "1" => Some(1.0),
             "2" if s.target == Target::TextureDetail => Some(2.0),
-            t => texture_detail_legacy_value(s.target, t)
-                .or_else(|| s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value)),
+            t => texture_detail_legacy_value(s.target, t).or_else(|| {
+                s.choices
+                    .iter()
+                    .find(|c| c.text.eq_ignore_ascii_case(t))
+                    .map(|c| c.value)
+            }),
         },
         Target::Language => {
             let trimmed = text.trim();
@@ -310,6 +352,18 @@ fn env(s: &Setting) -> Option<(String, f64)> {
                 larp_core::i18n::language_tag(trimmed)
                     .and_then(|tag| s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(tag)))
                     .map(|c| c.value)
+            }
+        }
+        Target::StreamBudget => {
+            let trimmed = text.trim();
+            if trimmed.eq_ignore_ascii_case("automatic") {
+                Some(0.0)
+            } else {
+                trimmed
+                    .parse::<u64>()
+                    .ok()
+                    .map(|mb| mb as f64)
+                    .filter(|mb| s.choices.iter().any(|c| c.value == *mb))
             }
         }
     };
@@ -351,6 +405,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Borderless => larp_gpu::ask_borderless(value.map(|v| v >= 0.5)),
         Target::FrameGenerator => larp_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
         Target::TextureDetail => larp_gpu::cardmem::ask_texture_drop(value.unwrap_or(0.0) as u32),
+        Target::StreamBudget => {}
         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
         Target::DarnerMouse => crate::modules::gameinput::mnk::set_enabled(value == Some(1.0)),
         Target::Language => {
@@ -367,7 +422,9 @@ fn ours(target: Target, value: Option<f64>) {
 
 fn display_choice(target: Target, text: &str) -> String {
     if target == Target::Language {
-        return larp_core::i18n::language_name(text).unwrap_or(text).to_owned();
+        return larp_core::i18n::language_name(text)
+            .unwrap_or(text)
+            .to_owned();
     }
     let key = match text {
         "off" => Some("menu.choice.off"),
@@ -406,9 +463,12 @@ fn ours_status(target: Target) -> String {
         Target::Borderless => larp_gpu::borderless_status(),
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
         Target::TextureDetail => larp_gpu::cardmem::texture_drop_status(),
-        Target::Language | Target::FirstPerson | Target::DarnerMouse | Target::Field { .. } | Target::OutputSize { .. } => {
-            String::new()
-        }
+        Target::StreamBudget
+        | Target::Language
+        | Target::FirstPerson
+        | Target::DarnerMouse
+        | Target::Field { .. }
+        | Target::OutputSize { .. } => String::new(),
     }
 }
 
@@ -440,6 +500,23 @@ pub fn requested_resolution() -> Option<(u32, u32)> {
         }
     }
     None
+}
+
+/// A streamed-resource budget selected in F10: `None` follows the launcher's
+/// `options.ini`, `Some(None)` explicitly uses the game's own limit, and
+/// `Some(Some(mb))` applies the selected manual limit on the next start.
+fn stream_budget_override(mb: Option<f64>) -> Option<Option<u64>> {
+    mb.map(|mb| (mb != 0.0).then_some(mb as u64))
+}
+
+pub fn requested_stream_budget() -> Option<Option<u64>> {
+    let guard = state();
+    let s = guard.as_ref()?;
+    let opt = s
+        .opts
+        .iter()
+        .find(|o| o.def.target == Target::StreamBudget)?;
+    stream_budget_override(opt.wanted.map(|i| opt.def.choices[i].value))
 }
 
 pub fn load(path: PathBuf) {
@@ -545,7 +622,10 @@ pub fn load(path: PathBuf) {
             format!("; fixed by the environment: {}", fixed.join(", "))
         }
     );
-    for o in opts.iter().filter(|o| matches!(o.def.target, Target::OutputSize { .. })) {
+    for o in opts
+        .iter()
+        .filter(|o| matches!(o.def.target, Target::OutputSize { .. }))
+    {
         let given = match (&o.env, o.running) {
             (Some((_, v)), _) => format!("{} from {}", o.number(*v), o.def.env.unwrap_or_default()),
             (None, Some(i)) => format!("{} from {}", o.def.choices[i].text, path.display()),
@@ -705,7 +785,10 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
     unsafe {
         match target {
             Target::Field { at, kind } => Some(read(block, at, kind)),
-            Target::OutputSize { width_at, height_at } => Some(size(
+            Target::OutputSize {
+                width_at,
+                height_at,
+            } => Some(size(
                 read(block, width_at, Kind::U32) as u32,
                 read(block, height_at, Kind::U32) as u32,
             )),
@@ -719,6 +802,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
+            | Target::StreamBudget
             | Target::FirstPerson
             | Target::DarnerMouse
             | Target::Language => None,
@@ -736,7 +820,10 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
     unsafe {
         match target {
             Target::Field { at, kind } => write(block, at, kind, v),
-            Target::OutputSize { width_at, height_at } => {
+            Target::OutputSize {
+                width_at,
+                height_at,
+            } => {
                 let (w, h) = size_of(v);
                 write(block, width_at, Kind::U32, f64::from(w));
                 write(block, height_at, Kind::U32, f64::from(h));
@@ -759,6 +846,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
+            | Target::StreamBudget
             | Target::FirstPerson
             | Target::DarnerMouse
             | Target::Language => {}
@@ -950,8 +1038,14 @@ mod tests {
         // Title's own upscaler leaves TAA untouched so the title's default (1) applies.
         assert_eq!(effective_block_value("taa", None, false, false), None);
         // Explicit user choice (menu or options.ini) always wins over automatic bypass.
-        assert_eq!(effective_block_value("taa", Some(1.0), true, false), Some(1.0));
-        assert_eq!(effective_block_value("taa", Some(2.0), true, false), Some(2.0));
+        assert_eq!(
+            effective_block_value("taa", Some(1.0), true, false),
+            Some(1.0)
+        );
+        assert_eq!(
+            effective_block_value("taa", Some(2.0), true, false),
+            Some(2.0)
+        );
         // LARP_KEEP_GAME_TAA=1 opt-out preserves the title's TAA pass even with external upscaling.
         assert_eq!(effective_block_value("taa", None, true, true), None);
         // Other settings are unaffected.
@@ -960,7 +1054,10 @@ mod tests {
 
     #[test]
     fn ultra_mega_fsr_scale_is_supported_and_bounded() {
-        let s = SETTINGS.iter().find(|s| s.key == "upscaler_mode").expect("the upscaler mode");
+        let s = SETTINGS
+            .iter()
+            .find(|s| s.key == "upscaler_mode")
+            .expect("the upscaler mode");
         assert_eq!(parse(s, "ultra mega performance"), Some(Some(5)));
         assert_eq!(parse(s, "0.25"), Some(Some(5)));
         assert_eq!(parse_upscaler_scale("0.25"), Some(0.25));
@@ -970,7 +1067,10 @@ mod tests {
 
     #[test]
     fn antilag2_takes_its_two_values_by_text_or_number() {
-        let s = SETTINGS.iter().find(|s| s.key == "antilag2").expect("the anti-lag option");
+        let s = SETTINGS
+            .iter()
+            .find(|s| s.key == "antilag2")
+            .expect("the anti-lag option");
         assert_eq!(parse(s, "off"), Some(Some(0)));
         assert_eq!(parse(s, "on"), Some(Some(1)));
         assert_eq!(parse(s, "0"), Some(Some(0)));
@@ -980,7 +1080,10 @@ mod tests {
 
     #[test]
     fn texture_detail_legacy_negative_values_select_their_real_levels() {
-        let s = SETTINGS.iter().find(|s| s.key == "texture_detail").expect("the texture-detail option");
+        let s = SETTINGS
+            .iter()
+            .find(|s| s.key == "texture_detail")
+            .expect("the texture-detail option");
         assert_eq!(parse(s, "full"), Some(Some(0)));
         assert_eq!(parse(s, "-1"), Some(Some(1)));
         assert_eq!(parse(s, "-1.0"), Some(Some(1)));
@@ -990,5 +1093,22 @@ mod tests {
         assert_eq!(parse(s, "2 levels down"), Some(Some(2)));
         assert_eq!(parse(s, "-3"), None);
         assert_eq!(texture_detail_legacy_value(Target::FirstPerson, "-1"), None);
+    }
+
+    #[test]
+    fn f10_stream_budget_default_follows_launcher_and_other_choices_override_it() {
+        let s = SETTINGS
+            .iter()
+            .find(|s| s.key == "stream_budget")
+            .expect("the stream-budget option");
+        assert_eq!(parse(s, "default"), Some(None));
+        assert_eq!(parse(s, "automatic"), Some(Some(0)));
+        assert_eq!(parse(s, "2000"), Some(Some(2)));
+        assert_eq!(stream_budget_override(None), None);
+        assert_eq!(stream_budget_override(Some(s.choices[0].value)), Some(None));
+        assert_eq!(
+            stream_budget_override(Some(s.choices[2].value)),
+            Some(Some(2000))
+        );
     }
 }

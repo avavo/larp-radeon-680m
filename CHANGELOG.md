@@ -3,6 +3,17 @@
 Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.3] – 2026-12-11
+
+### Added
+- Windows launcher and F10 Picture page: expose the streamed-resource budget as **LARP stream budget (MB)**. Default follows the launcher; the package starts at a manual 2000 MB Radeon 680M starting point, Automatic remains explicit, and F10 changes apply on the next start.
+
+### Fixed
+- Release package rebuilt from the current source so manual texture-detail selections remain in effect under UMA memory pressure; the automatic adaptive path remains unchanged.
+
+### Safety
+- No RX 580-specific shader/hash lists, executable-address patches, forced memory watchdog, or experimental frame-generation changes are carried over. The new budget selector never terminates the game.
+
 ## [1.0.2] – 2026-12-09
 
 ### Fixed

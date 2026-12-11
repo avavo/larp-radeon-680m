@@ -19,11 +19,12 @@ This fork keeps the AMD-specific work already present in larp-amd and combines i
 3. On the **Start** tab, select the folder containing your own game files.
 4. Choose the Series S profile as the starting point.
 5. Start with 720p or 900p output, FSR enabled and a 30 or 40 FPS cap.
-6. Raise resolution or texture detail only after the first area runs without memory pressure.
+6. Keep **Streamed resource budget** at the manual 2000 MB Radeon 680M starting point in **Problems** or under **LARP stream budget (MB)** in F10; choose Automatic only if you explicitly want the game's limit. F10 changes apply on the next start.
+7. Raise resolution or texture detail only after the first area runs without memory pressure.
 
 The first launch compiles shaders for the GPU and can take several minutes. Later launches reuse the shader and pipeline caches.
 
-Press **F10** in-game for graphics settings. Press **F9** for the performance and memory overlay.
+Press **F10** in-game for graphics settings. The clearly named **LARP stream budget (MB)** entry is on the Picture page and takes effect on the next start. Press **F9** for the performance and memory overlay. The launcher's **Graphics** tab mirrors the in-game graphics settings, and **Problems** exposes the same budget; 2000 MB is the manual starting point for the 680M, and limits that are too low can make textures reload repeatedly.
 
 ## Starting profile for Radeon 680M
 
