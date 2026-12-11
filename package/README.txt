@@ -1,4 +1,4 @@
-LARP Radeon 680M — release 1.0.4
+LARP Radeon 680M — release 1.0.5
 
 This package contains the LARP runtime and launcher, not game files or copyrighted game assets. Provide your own game installation. This project is not affiliated with or endorsed by a game developer or publisher.
 
@@ -26,4 +26,4 @@ To update, unpack the new ZIP into a separate folder, then copy data\, cache\ an
 
 The launch scripts series-x.cmd and series-s.cmd start the configured game directly. Add -Intro to keep the intro video. launcher.cmd opens the graphical configuration window. The runner accepts pipeline_background_threads values from 1 to 32 for compatibility with existing options.ini files; the current runtime ignores this setting.
 
-Release 1.0.4 restores the earlier Game, Troubleshooting and Controls interface and adds the stream-budget selector there. The runner accepts the pre-existing pipeline_background_threads setting without deleting it. The executable and game runtime are unchanged from 1.0.3. No RX 580-specific shader/hash lists, executable-address patches, forced memory watchdog or experimental frame-generation defaults are included.
+Release 1.0.5 accelerates BCPack texture decoding with runtime-detected AVX2 and keeps a scalar fallback for other CPUs. Its differential tests cover all supported BC formats and malformed/truncated streams. No RX 580-specific shader/hash lists, executable-address patches, forced memory watchdog or experimental frame-generation defaults are included.

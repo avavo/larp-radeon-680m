@@ -3,6 +3,19 @@
 Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.5] – 2026-12-11
+
+### Added
+- Runtime-dispatched AVX2 acceleration for BCPack texture decoding, with a scalar fallback on CPUs without AVX2.
+- Reuses bounded thread-local decode scratch space to reduce repeated allocations.
+
+### Fixed
+- BC7 dictionary indices now match the console decoder; differential tests cover all supported BC formats, malformed and truncated streams.
+
+### Safety
+- No RX 580-specific address patches, shader skip lists, forced watchdog, or experimental frame-generation defaults are included.
+- Synthetic decoder benchmarks are not game-FPS measurements; the installed user's settings and saves are kept separate from the release package.
+
 ## [1.0.4] – 2026-12-11
 
 ### Fixed

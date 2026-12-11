@@ -1,4 +1,4 @@
-Larp Radeon 680M release 1.0.4 (Windows x64).
-larp.exe is unchanged from release 1.0.3 (SHA-256 231DC5164B7C2499EF7549D765926C458FC9B46FAEEB6DC63AAD1BEBF751CC10); built from github.com/avavo/larp-radeon-680m, branch feature/rx580-port-extras, runtime source commit 3c9a59bfa3361125c2649d337ccbeffbe3fed097 (Rust 1.98.1, MSVC).
+Larp Radeon 680M release 1.0.5 (Windows x64).
+larp.exe is rebuilt from github.com/avavo/larp-radeon-680m, branch feature/vodka-bcpack-avx2, runtime source commit aca33b58b59317e003acc6a6704c46ef7d6f0a87 (Rust 1.98.1, MSVC). SHA-256: 6A0A5ACEB5FA2AE13CCD556D0479258A5F5432AA516E2A8E286C187EC3786B04.
 Runtime package based on github.com/iceboerg00/larp-amd release amd-4.6.1.
-Hotfix: restored the earlier Game/Troubleshooting/Controls launcher and integrated the stream-budget choice with the existing F10 settings. The runner accepts pipeline_background_threads values 1–32 to preserve pre-existing options.ini files; runtime r1.0.1 ignores this key. No user data, saves, cache or logs are part of the release. No RX 580 hash/address patches or forced memory watchdog are included.
+Runtime: AVX2 BCPack decoder with scalar fallback; 41 larp-formats tests passed, 5 ignored. No user data, saves, cache or logs are part of the release. No RX 580 hash/address patches or forced memory watchdog are included.
