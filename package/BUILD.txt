@@ -1,4 +1,5 @@
-Larp Radeon 680M release 1.0.5 (Windows x64).
-larp.exe is rebuilt from github.com/avavo/larp-radeon-680m, branch feature/vodka-bcpack-avx2, runtime source commit aca33b58b59317e003acc6a6704c46ef7d6f0a87 (Rust 1.98.1, MSVC). SHA-256: 6A0A5ACEB5FA2AE13CCD556D0479258A5F5432AA516E2A8E286C187EC3786B04.
-Runtime package based on github.com/iceboerg00/larp-amd release amd-4.6.1.
-Runtime: AVX2 BCPack decoder with scalar fallback; 41 larp-formats tests passed, 5 ignored. No user data, saves, cache or logs are part of the release. No RX 580 hash/address patches or forced memory watchdog are included.
+Larp Radeon 680M release 1.0.6 (Windows x64).
+larp.exe rebuilt from github.com/avavo/larp-radeon-680m, branch feature/vodka-bcpack-avx2, runtime source commit a4d9ea67d60b10e5ab65823fac67ed16d6ccdfb9 (Rust 1.98.1, MSVC). SHA-256: 4ABD691E423DD713BEB44A9CDE103B096B2329E2043B988768651733FB8D0E4C.
+Runtime package based on github.com/iceboerg00/larp-amd release amd-4.6.1. No game files, copyrighted game assets, user data, saves, caches or logs are included.
+Hotfix: sustained refusals at the fixed streaming-pool limit can temporarily request one coarser streamed-texture band when manual detail is already -2; the budget and saved manual setting are unchanged. Restoration begins after 12 seconds without further refusals.
+Validation: cargo test -p larp-gpu (82 passed, 9 ignored); cargo test -p larp (11 passed); cargo build --release -p larp succeeded. The game was not launched. Shader translation-manifest verification was not run; the build emitted the existing stale-manifest warning.
