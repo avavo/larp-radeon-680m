@@ -1,4 +1,4 @@
-Larp Radeon 680M v1.0.7 development build (not tagged or released; Windows x64).
+Larp Radeon 680M v1.0.7 release (Windows x64; tag v1.0.7).
 larp.exe rebuilt from github.com/avavo/larp-radeon-680m, branch feature/vodka-bcpack-avx2, source commit fdb72c93f15ba6b6cdb76350fcd532160b53be51 (Rust 1.98.1, MSVC). SHA-256: B757C7B80B4C3EB176CC46F473DB784222E59793C294A81175E0DA737673E0BC.
 Runtime package based on github.com/iceboerg00/larp-amd release amd-4.6.1. No game files, copyrighted game assets, user data, saves, caches or logs are included.
 Change: F10 and the launcher now offer manual stream budgets 1600, 1700, 1800 and 1900 MB in addition to existing values. The selected budget remains manual; no user settings are changed by the update.

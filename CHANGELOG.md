@@ -5,8 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.7] – 2026-12-12
+
 ### Added
 - Manual stream-budget options of 1600, 1700, 1800 and 1900 MB, in both the launcher and the in-game F10 menu.
+
+### Validation
+- `cargo test -p larp-game`: 61 passed; `cargo test -p larp-hle`: 73 passed, 4 ignored. The release build completed; the game was not launched. Shader translation-manifest verification was not run; the existing stale-manifest warning remains.
 
 ## [1.0.6] – 2026-12-11
 

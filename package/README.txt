@@ -1,4 +1,4 @@
-LARP Radeon 680M — v1.0.7 development update (not yet released)
+LARP Radeon 680M — v1.0.7
 
 This package contains the LARP runtime and launcher, not game files or copyrighted game assets. Provide your own game installation. This project is not affiliated with or endorsed by a game developer or publisher.
 
