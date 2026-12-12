@@ -3,6 +3,11 @@
 Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- Manual stream-budget options of 1600, 1700, 1800 and 1900 MB, in both the launcher and the in-game F10 menu.
+
 ## [1.0.6] – 2026-12-11
 
 ### Fixed
@@ -10,7 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Small-page budget refusals now set the title's starvation flag; the configured stream budget itself is never raised or changed at runtime.
 
 ### Validation
-- `cargo test -p larp-gpu`: 81 passed, 9 ignored. The game was not launched.
+- `cargo test -p larp-gpu`: 82 passed, 9 ignored; `cargo test -p larp`: 11 passed. The game was not launched.
 
 ## [1.0.5] – 2026-12-11
 

@@ -1096,6 +1096,27 @@ mod tests {
     }
 
     #[test]
+    fn f10_stream_budget_offers_100_mb_steps_between_1500_and_2000() {
+        let s = SETTINGS
+            .iter()
+            .find(|s| s.key == "stream_budget")
+            .expect("the stream-budget option");
+
+        for (value, index, mb) in [
+            ("1600", 2, 1600u64),
+            ("1700", 3, 1700u64),
+            ("1800", 4, 1800u64),
+            ("1900", 5, 1900u64),
+        ] {
+            assert_eq!(parse(s, value), Some(Some(index)));
+            assert_eq!(
+                stream_budget_override(Some(s.choices[index].value)),
+                Some(Some(mb))
+            );
+        }
+    }
+
+    #[test]
     fn f10_stream_budget_default_follows_launcher_and_other_choices_override_it() {
         let s = SETTINGS
             .iter()
@@ -1103,11 +1124,11 @@ mod tests {
             .expect("the stream-budget option");
         assert_eq!(parse(s, "default"), Some(None));
         assert_eq!(parse(s, "automatic"), Some(Some(0)));
-        assert_eq!(parse(s, "2000"), Some(Some(2)));
+        assert_eq!(parse(s, "2000"), Some(Some(6)));
         assert_eq!(stream_budget_override(None), None);
         assert_eq!(stream_budget_override(Some(s.choices[0].value)), Some(None));
         assert_eq!(
-            stream_budget_override(Some(s.choices[2].value)),
+            stream_budget_override(Some(s.choices[6].value)),
             Some(Some(2000))
         );
     }

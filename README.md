@@ -46,7 +46,7 @@ Dual-channel memory and a current AMD driver matter on the 680M. Close browsers 
 
 | Symptom | First step |
 |---|---|
-| Stutter while entering a new area | Use 720p, lower texture detail by one level and set `stream_budget = 1500` or `2000`. |
+| Stutter while entering a new area | Use 720p, lower texture detail by one level, then step `stream_budget` down from 2000 toward 1500 in 100 MB increments. |
 | Memory allocation failure | Leave the Windows page file enabled and close memory-heavy applications. |
 | Black or unstable frame generation | Disable frame generation, confirm the base image is stable, then test FSR frame generation again. |
 | Device removed during shader compilation | Update the AMD driver, keep the AMD shader workarounds enabled and rebuild the shader cache. |

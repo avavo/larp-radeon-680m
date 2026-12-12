@@ -205,7 +205,18 @@ $cRate = Add-Choice 'Frame-rate cap' $rates (Index-Of $rates (Get-Set 'frame_rat
 
 $budgetNow = Get-Set 'stream_budget' (Get-Opt 'stream_budget' '2000')
 if ($budgetNow -eq 'default') { $budgetNow = 'automatic' }
-$budgets = @(@('2000 MB (manual Radeon 680M starting point)', '2000'), @('1500 MB (low-memory option)', '1500'), @('2500 MB', '2500'), @('3977 MB (game Series S limit)', '3977'), @('6236 MB (game Series X limit)', '6236'), @('Automatic (game limit; choose manually)', 'automatic'))
+$budgets = @(
+    @('1500 MB (low-memory option)', '1500'),
+    @('1600 MB', '1600'),
+    @('1700 MB', '1700'),
+    @('1800 MB', '1800'),
+    @('1900 MB', '1900'),
+    @('2000 MB (manual Radeon 680M starting point)', '2000'),
+    @('2500 MB', '2500'),
+    @('3977 MB (game Series S limit)', '3977'),
+    @('6236 MB (game Series X limit)', '6236'),
+    @('Automatic (game limit; choose manually)', 'automatic')
+)
 if ($budgetNow -notin @($budgets | ForEach-Object { $_[1] })) { $budgets += , @("Custom ($budgetNow MB)", $budgetNow) }
 $cBudget = Add-Choice 'LARP stream budget (MB)' $budgets (Index-Of $budgets $budgetNow) '2000 MB is the manual 680M starting point. Lower only if F9 shows memory pressure; too low causes repeated resource reloads. Applies at next start.'
 
@@ -351,7 +362,7 @@ function Save-Choices {
     $fgPick = $fgs[$cFrameGen.SelectedIndex][1]
     $budgetPick = $budgets[$cBudget.SelectedIndex][1]
     $runtimeBudget = if ($budgetPick -eq 'automatic') { 'default' } else { $budgetPick }
-    $f10Budget = if ($budgetPick -in @('automatic', '1500', '2000', '2500', '3977', '6236')) { $budgetPick } else { 'default' }
+    $f10Budget = if ($budgetPick -in @('automatic', '1500', '1600', '1700', '1800', '1900', '2000', '2500', '3977', '6236')) { $budgetPick } else { 'default' }
     $values = [ordered]@{
         heap_first_lane = $heap[$cHeap.SelectedIndex][1]
         wave_lanes      = $waves[$cWave.SelectedIndex][1]
