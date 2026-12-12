@@ -1859,12 +1859,14 @@ mod texture_detail_tests {
         assert_eq!(lower_stream_band(3, 0), 3);
         assert_eq!(lower_stream_band(3, 1), 2);
         assert_eq!(lower_stream_band(3, 2), 1);
+        assert_eq!(lower_stream_band(3, 3), 0);
     }
 
     #[test]
     fn coarsest_band_never_underflows() {
         assert_eq!(lower_stream_band(0, 1), 0);
         assert_eq!(lower_stream_band(1, 2), 0);
+        assert_eq!(lower_stream_band(1, 3), 0);
     }
 }
 

@@ -641,7 +641,9 @@ impl State {
                 return Some(self.address(page) + slot as usize * SLOT);
             }
         }
-        if t.used() == t.budget() {
+        if t.used() >= t.budget() {
+            t.starve();
+            crate::cardmem::note_stream_budget_starved();
             add(REFUSED_BUDGET, 1);
             return None;
         }
@@ -766,6 +768,7 @@ pub unsafe fn alloc_map(map: *mut u8) -> bool {
     let total = blocks.wrapping_add(u64::from(slots.wrapping_add(0xFFFF) & 0xFFFF_0000));
     if t.used().wrapping_add(total) > t.budget() {
         t.starve();
+        crate::cardmem::note_stream_budget_starved();
         add(REFUSED_BUDGET, 1);
         return false;
     }

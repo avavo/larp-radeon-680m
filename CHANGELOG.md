@@ -3,6 +3,15 @@
 Changes of this fork (`iceboerg00/larp-amd`) on top of [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.6] – 2026-12-11
+
+### Fixed
+- Sustained refusals at the fixed streaming-pool budget now trigger one temporary extra streamed-texture fallback band when manual texture detail is already at `-2`; detail restores after 12 seconds without further refusals.
+- Small-page budget refusals now set the title's starvation flag; the configured stream budget itself is never raised or changed at runtime.
+
+### Validation
+- `cargo test -p larp-gpu`: 81 passed, 9 ignored. The game was not launched.
+
 ## [1.0.5] – 2026-12-11
 
 ### Added
@@ -174,3 +183,4 @@ Based on gamingwithhomie/larp `1c2a608` with its changes up to `d5656ef3`.
 ### Notes
 - The first start translates every shader once.
 - Tested on an AMD Radeon RX 7800 XT (RDNA 3) with ray tracing on.
+- `cargo test -p larp-gpu`: 82 passed, 9 ignored; `cargo test -p larp`: 11 passed. The game was not launched.

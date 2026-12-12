@@ -30,11 +30,10 @@
 //! - what can be placed in the PC's memory instead is placed there
 //!   ([`may_place`], asked when a copy is made);
 //! - the title's own demand is left to the title, which bounds it by its
-//!   stream budget: that budget stepped down while the world ran had the
-//!   title retry refused loads tens of thousands of times a frame and shed
-//!   slowly, so nothing here moves it; the player can ask for coarser
-//!   streamed textures (the texture detail, [`ask_texture_drop`]), which the
-//!   title then streams by its own level choice;
+//!   fixed stream budget. The budget is never moved while the world runs;
+//!   after sustained budget refusals only, a manual maximum texture drop can
+//!   temporarily fall back by one more streamed-texture band. The title then
+//!   streams the coarser band by its own level choice;
 //! - the rest is required and is never refused.
 //!
 //! What was given up is counted in every build and said with the account's
@@ -264,8 +263,12 @@ pub(crate) fn figures() -> Option<Figures> {
 /// whole with their resource have no bands and keep every level.
 static TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
 /// Additional levels dropped automatically while UMA memory stays over budget;
-/// this is used only when the player selects Full, so manual -1/-2 choices stay exact.
+/// normally used only when the player selects Full. Manual -1 stays exact;
+/// manual -2 can use one emergency level after sustained pager budget refusals.
 static ADAPTIVE_TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
+/// A pager allocation refused by the fixed stream budget since the last memory look.
+static STREAM_BUDGET_STARVED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Whether the title's band choice is the layer's (`stream_band` placed).
 static TEXTURE_DROP_PLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -276,6 +279,11 @@ pub fn ask_texture_drop(levels: u32) {
     if TEXTURE_DROP.swap(u64::from(levels), Relaxed) != u64::from(levels) {
         tracing::info!("card memory: streamed textures {levels} levels below the title's choice");
     }
+}
+
+/// Repeated refusals are required before the emergency texture fallback acts.
+pub(crate) fn note_stream_budget_starved() {
+    STREAM_BUDGET_STARVED.store(true, Relaxed);
 }
 
 /// The most levels [`ask_texture_drop`] takes: the bands are four, and the
@@ -289,6 +297,7 @@ const TEXTURE_PRESSURE_RECOVERY_DELAY: Duration = Duration::from_secs(12);
 #[derive(Default)]
 struct TexturePressure {
     adaptive_levels: u32,
+    manual_levels: u32,
     over_since: Option<Instant>,
     cool_since: Option<Instant>,
 }
@@ -299,15 +308,33 @@ impl TexturePressure {
         self.cool_since = None;
     }
 
-    fn update(&mut self, figures: Figures, manual_levels: u32, now: Instant) -> Option<u32> {
-        if manual_levels > 0 {
+    fn update(
+        &mut self,
+        figures: Figures,
+        manual_levels: u32,
+        stream_starved: bool,
+        now: Instant,
+    ) -> Option<u32> {
+        if manual_levels != self.manual_levels {
+            self.manual_levels = manual_levels;
+            let changed = self.adaptive_levels != 0;
+            self.adaptive_levels = 0;
+            self.clear_intervals();
+            if changed {
+                return Some(0);
+            }
+        }
+        let emergency = manual_levels == MOST_TEXTURE_DROP;
+        if manual_levels > 0 && !emergency {
             let changed = self.adaptive_levels != 0;
             self.adaptive_levels = 0;
             self.clear_intervals();
             return changed.then_some(0);
         }
 
-        let available = MOST_TEXTURE_DROP;
+        // The menu exposes at most two levels. Manual -2 may take one extra
+        // emergency step, which still leaves the coarsest band.
+        let available = if emergency { 1 } else { MOST_TEXTURE_DROP };
         if self.adaptive_levels > available {
             self.adaptive_levels = available;
             self.over_since = None;
@@ -315,7 +342,17 @@ impl TexturePressure {
             return Some(self.adaptive_levels);
         }
 
-        if figures.used > figures.target() {
+        let pressured = if emergency {
+            stream_starved
+        } else {
+            figures.used > figures.target()
+        };
+        let recovered = if emergency {
+            !stream_starved
+        } else {
+            figures.used.saturating_add(figures.reserve()) < figures.target()
+        };
+        if pressured {
             self.cool_since = None;
             let since = *self.over_since.get_or_insert(now);
             let delay = if self.adaptive_levels == 0 {
@@ -328,7 +365,7 @@ impl TexturePressure {
                 self.over_since = Some(now);
                 return Some(self.adaptive_levels);
             }
-        } else if figures.used.saturating_add(figures.reserve()) < figures.target() {
+        } else if recovered {
             self.over_since = None;
             let since = *self.cool_since.get_or_insert(now);
             if self.adaptive_levels > 0 && now.duration_since(since) >= TEXTURE_PRESSURE_RECOVERY_DELAY {
@@ -347,53 +384,81 @@ impl TexturePressure {
 
 static TEXTURE_PRESSURE: Mutex<TexturePressure> = Mutex::new(TexturePressure {
     adaptive_levels: 0,
+    manual_levels: 0,
     over_since: None,
     cool_since: None,
 });
 
 fn adapt_texture_detail(figures: Option<Figures>, uma: bool) {
     if !uma {
+        STREAM_BUDGET_STARVED.store(false, Relaxed);
         TEXTURE_PRESSURE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear_intervals();
         return;
     }
     let Some(figures) = figures else {
+        STREAM_BUDGET_STARVED.store(false, Relaxed);
         TEXTURE_PRESSURE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear_intervals();
         return;
     };
     let manual_levels = TEXTURE_DROP.load(Relaxed) as u32;
+    let stream_starved = STREAM_BUDGET_STARVED.swap(false, Relaxed);
     let mut pressure = TEXTURE_PRESSURE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let old_levels = pressure.adaptive_levels;
-    if let Some(levels) = pressure.update(figures, manual_levels, Instant::now()) {
+    if let Some(levels) = pressure.update(figures, manual_levels, stream_starved, Instant::now()) {
         let old_total = total_texture_drop(manual_levels, old_levels);
         ADAPTIVE_TEXTURE_DROP.store(u64::from(levels), Relaxed);
         let new_total = total_texture_drop(manual_levels, levels);
         if new_total > old_total {
-            tracing::warn!(
-                manual_levels,
-                adaptive_levels = levels,
-                used_mb = figures.used >> 20,
-                target_mb = figures.target() >> 20,
-                shared_used_mb = figures.shared_used >> 20,
-                shared_budget_mb = figures.shared_budget >> 20,
-                "card memory: reduced streamed-texture detail after sustained UMA pressure"
-            );
+            if manual_levels == MOST_TEXTURE_DROP {
+                tracing::warn!(
+                    manual_levels,
+                    adaptive_levels = levels,
+                    stream_starved,
+                    used_mb = figures.used >> 20,
+                    target_mb = figures.target() >> 20,
+                    shared_used_mb = figures.shared_used >> 20,
+                    shared_budget_mb = figures.shared_budget >> 20,
+                    "card memory: activated emergency streamed-texture fallback after sustained stream-budget starvation"
+                );
+            } else {
+                tracing::warn!(
+                    manual_levels,
+                    adaptive_levels = levels,
+                    used_mb = figures.used >> 20,
+                    target_mb = figures.target() >> 20,
+                    shared_used_mb = figures.shared_used >> 20,
+                    shared_budget_mb = figures.shared_budget >> 20,
+                    "card memory: reduced streamed-texture detail after sustained UMA pressure"
+                );
+            }
         } else if new_total < old_total {
-            tracing::info!(
-                manual_levels,
-                adaptive_levels = levels,
-                used_mb = figures.used >> 20,
-                target_mb = figures.target() >> 20,
-                shared_used_mb = figures.shared_used >> 20,
-                shared_budget_mb = figures.shared_budget >> 20,
-                "card memory: restored streamed-texture detail after UMA memory recovered"
-            );
+            if manual_levels == MOST_TEXTURE_DROP {
+                tracing::info!(
+                    manual_levels,
+                    adaptive_levels = levels,
+                    stream_starved,
+                    "card memory: restored the manual streamed-texture level after stream-budget refusals subsided"
+                );
+            } else {
+                tracing::info!(
+                    manual_levels,
+                    adaptive_levels = levels,
+                    used_mb = figures.used >> 20,
+                    target_mb = figures.target() >> 20,
+                    shared_used_mb = figures.shared_used >> 20,
+                    shared_budget_mb = figures.shared_budget >> 20,
+                    "card memory: restored streamed-texture detail after UMA memory recovered"
+                );
+            }
         }
     }
 }
 
 fn total_texture_drop(manual_levels: u32, adaptive_levels: u32) -> u32 {
     let manual = manual_levels.min(MOST_TEXTURE_DROP);
-    if manual > 0 {
+    if manual == MOST_TEXTURE_DROP {
+        manual + adaptive_levels.min(1)
+    } else if manual > 0 {
         manual
     } else {
         adaptive_levels.min(MOST_TEXTURE_DROP)
@@ -584,11 +649,11 @@ mod tests {
         let start = Instant::now();
         let over = make_figures(make_figures(0).target() + 1);
 
-        assert_eq!(pressure.update(over, 0, start), None);
-        assert_eq!(pressure.update(over, 0, start + Duration::from_millis(1999)), None);
-        assert_eq!(pressure.update(over, 0, start + Duration::from_secs(2)), Some(1));
-        assert_eq!(pressure.update(over, 0, start + Duration::from_millis(5999)), None);
-        assert_eq!(pressure.update(over, 0, start + Duration::from_secs(6)), Some(2));
+        assert_eq!(pressure.update(over, 0, false, start), None);
+        assert_eq!(pressure.update(over, 0, false, start + Duration::from_millis(1999)), None);
+        assert_eq!(pressure.update(over, 0, false, start + Duration::from_secs(2)), Some(1));
+        assert_eq!(pressure.update(over, 0, false, start + Duration::from_millis(5999)), None);
+        assert_eq!(pressure.update(over, 0, false, start + Duration::from_secs(6)), Some(2));
     }
 
     #[test]
@@ -597,18 +662,55 @@ mod tests {
         let start = Instant::now();
         let cool = make_figures(make_figures(0).target() - make_figures(0).reserve() - 1);
 
-        assert_eq!(pressure.update(cool, 0, start), None);
-        assert_eq!(pressure.update(cool, 0, start + Duration::from_millis(11_999)), None);
-        assert_eq!(pressure.update(cool, 0, start + Duration::from_secs(12)), Some(1));
-        assert_eq!(pressure.update(cool, 0, start + Duration::from_secs(24)), Some(0));
+        assert_eq!(pressure.update(cool, 0, false, start), None);
+        assert_eq!(pressure.update(cool, 0, false, start + Duration::from_millis(11_999)), None);
+        assert_eq!(pressure.update(cool, 0, false, start + Duration::from_secs(12)), Some(1));
+        assert_eq!(pressure.update(cool, 0, false, start + Duration::from_secs(24)), Some(0));
     }
 
     #[test]
     fn manual_texture_levels_are_exact_and_full_uses_adaptation() {
         assert_eq!(total_texture_drop(0, 2), 2);
         assert_eq!(total_texture_drop(1, 1), 1);
-        assert_eq!(total_texture_drop(2, 2), 2);
-        assert_eq!(total_texture_drop(u32::MAX, u32::MAX), 2);
+        assert_eq!(total_texture_drop(2, 0), 2);
+        assert_eq!(total_texture_drop(2, 1), 3);
+        assert_eq!(total_texture_drop(2, u32::MAX), 3);
+        assert_eq!(total_texture_drop(u32::MAX, u32::MAX), 3);
+    }
+
+    #[test]
+    fn manual_maximum_uses_one_emergency_level_only_after_sustained_budget_refusals() {
+        let mut pressure = TexturePressure::default();
+        let start = Instant::now();
+
+        assert_eq!(pressure.update(make_figures(0), 2, true, start), None);
+        assert_eq!(pressure.update(make_figures(0), 2, true, start + Duration::from_millis(1999)), None);
+        assert_eq!(pressure.update(make_figures(0), 2, true, start + Duration::from_secs(2)), Some(1));
+        assert_eq!(total_texture_drop(2, pressure.adaptive_levels), 3);
+        assert_eq!(pressure.update(make_figures(0), 2, true, start + Duration::from_secs(4)), None);
+        assert_eq!(pressure.adaptive_levels, 1);
+    }
+
+    #[test]
+    fn emergency_level_recovers_after_budget_refusals_stop() {
+        let mut pressure = TexturePressure { adaptive_levels: 1, manual_levels: 2, ..TexturePressure::default() };
+        let start = Instant::now();
+
+        assert_eq!(pressure.update(make_figures(0), 2, false, start), None);
+        assert_eq!(pressure.update(make_figures(0), 2, false, start + Duration::from_millis(11_999)), None);
+        assert_eq!(pressure.update(make_figures(0), 2, false, start + Duration::from_secs(12)), Some(0));
+        assert_eq!(total_texture_drop(2, pressure.adaptive_levels), 2);
+    }
+
+    #[test]
+    fn switching_from_full_does_not_inherit_an_automatic_drop_at_manual_maximum() {
+        let mut pressure = TexturePressure { adaptive_levels: 1, ..TexturePressure::default() };
+        let now = Instant::now();
+
+        assert_eq!(pressure.update(make_figures(0), 2, false, now), Some(0));
+        assert_eq!(total_texture_drop(2, pressure.adaptive_levels), 2);
+        assert_eq!(pressure.update(make_figures(0), 2, false, now + Duration::from_secs(1)), None);
+        assert_eq!(total_texture_drop(2, pressure.adaptive_levels), 2);
     }
 
     #[test]
@@ -617,11 +719,11 @@ mod tests {
         let now = Instant::now();
         let over = make_figures(make_figures(0).target() + 1);
 
-        assert_eq!(pressure.update(over, 1, now), Some(0));
+        assert_eq!(pressure.update(over, 1, true, now), Some(0));
         assert_eq!(pressure.adaptive_levels, 0);
         assert_eq!(total_texture_drop(1, pressure.adaptive_levels), 1);
         assert_eq!(
-            pressure.update(over, 1, now + Duration::from_secs(10)),
+            pressure.update(over, 1, true, now + Duration::from_secs(10)),
             None
         );
         assert_eq!(pressure.adaptive_levels, 0);
@@ -633,9 +735,9 @@ mod tests {
         let start = Instant::now();
         let over = make_figures(make_figures(0).target() + 1);
 
-        assert_eq!(pressure.update(over, 0, start), None);
+        assert_eq!(pressure.update(over, 0, false, start), None);
         pressure.clear_intervals();
-        assert_eq!(pressure.update(over, 0, start + Duration::from_secs(5)), None);
-        assert_eq!(pressure.update(over, 0, start + Duration::from_secs(7)), Some(1));
+        assert_eq!(pressure.update(over, 0, false, start + Duration::from_secs(5)), None);
+        assert_eq!(pressure.update(over, 0, false, start + Duration::from_secs(7)), Some(1));
     }
 }
